@@ -232,6 +232,8 @@ export component AppWindow inherits Window {
     in property <string> note;
     in property <string> empty-hint;
     in property <bool> th;
+    in property <string> update-text;
+    callback install-update();
 
     callback play-index(int);
     callback play-result(int);
@@ -279,6 +281,7 @@ export component AppWindow inherits Window {
             y: 10px;
             height: 28px;
             spacing: 8px;
+            if root.update-text != "": Chip { label: root.update-text; active: true; clicked => { root.install-update(); } }
             Chip { label: root.th ? "เครื่องเล่นเพลง" : "Music player"; active: true; }
             Chip { label: root.th ? "เสียงบรรยากาศ" : "Ambient mixer"; clicked => { root.open-mixer(); } }
         }

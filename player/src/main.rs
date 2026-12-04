@@ -6,6 +6,7 @@ mod engine;
 mod model;
 mod net;
 mod store;
+mod update;
 
 use std::{
     cell::RefCell,
@@ -76,6 +77,7 @@ struct App {
     _hotkeys: Option<GlobalHotKeyManager>,
     hotkey_ids: [u32; 4],
     menu_ids: [tray_icon::menu::MenuId; 5],
+    update: Option<update::Ready>,
 }
 
 fn img(b: Option<&SharedPixelBuffer<Rgba8Pixel>>) -> Image {
@@ -646,8 +648,42 @@ fn main() {
         _hotkeys: hk,
         hotkey_ids,
         menu_ids,
+        update: None,
     }));
     APP.with(|a| *a.borrow_mut() = Some(app));
+
+    // Look for a newer player release shortly after start, then every 6 hours.
+    if update::install_dir().is_some() {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(15));
+            loop {
+                if let Some(ready) = update::check() {
+                    post(move |a| {
+                        if let Some(ui) = a.ui.upgrade() {
+                            ui.set_update_text(
+                                (if a.th { format!("อัปเดตพร้อม v{} · ติดตั้ง", ready.version) } else { format!("Update ready v{} · Install", ready.version) }).into(),
+                            );
+                        }
+                        a.update = Some(ready);
+                    });
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(6 * 3600));
+            }
+        });
+    }
+    ui.on_install_update(|| {
+        with_app(|a| {
+            let (Some(ready), Some(dir)) = (a.update.as_ref(), update::install_dir()) else { return };
+            if update::apply(&ready.installer, &dir) {
+                a.save();
+                a.tray = None; // remove the tray icon now, not when Windows notices
+                // The installer waits for us to exit, then reopens the new version.
+                let _ = slint::quit_event_loop();
+                std::process::exit(0);
+            }
+        })
+    });
 
     ui.on_toggle_play(|| with_app(|a| a.toggle_play()));
     ui.on_next(|| with_app(|a| a.next(false)));
