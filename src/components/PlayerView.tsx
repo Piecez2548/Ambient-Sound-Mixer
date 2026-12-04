@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Captions, Clapperboard, GalleryHorizontal, Minimize, Trash2, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
+  Captions, Clapperboard, GalleryHorizontal, Minimize, PanelRightClose, PanelRightOpen, Trash2, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
@@ -36,6 +36,22 @@ const NOW_STYLES: { s: NowStyle; icon: typeof Disc3 }[] = [
   { s: 'video', icon: Clapperboard },
   { s: 'image', icon: ImageIcon },
 ];
+
+/** An on/off row in the Customize panel. */
+function Toggle({ on, onChange, icon: Icon, label, note }: { on: boolean; onChange: () => void; icon: typeof Disc3; label: string; note?: string }) {
+  return (
+    <button className="rp-toggle" role="switch" aria-checked={on} onClick={onChange} title={note}>
+      <Icon size={17} />
+      <span className="rp-toggle-text">
+        <b>{label}</b>
+        {note && <small>{note}</small>}
+      </span>
+      <span className={`switch ${on ? 'on' : ''}`} aria-hidden="true">
+        <i />
+      </span>
+    </button>
+  );
+}
 
 const PHONE = '(max-width: 700px)';
 function useMedia(query: string) {
@@ -106,7 +122,16 @@ export function PlayerView({ player }: { player: Player }) {
     writeLS('asm:player:nowStyle', s);
     if (s === 'image' && !bg) bgRef.current?.click(); // pick the picture straight away
   };
-  const [menu, setMenu] = useState(false);
+  // The Customize panel on the right; remembered like Your Library (not on phones, where it's a screen).
+  const [menu, setMenuState] = useState(() => !matchMedia(PHONE).matches && readLS('asm:player:rpanel') === 'open');
+  const setMenu = (open: boolean | ((o: boolean) => boolean)) => {
+    setMenuState((o) => {
+      const next = typeof open === 'function' ? open(o) : open;
+      if (!matchMedia(PHONE).matches) writeLS('asm:player:rpanel', next ? 'open' : 'closed');
+      else if (next) setPanelState(false); // one panel at a time on a phone
+      return next;
+    });
+  };
   const [np, setNp] = useState(false);
   const [spotify, setSpotify] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -115,23 +140,7 @@ export function PlayerView({ player }: { player: Player }) {
 
   const [keysHelp, setKeysHelp] = useState(false);
 
-  // The settings menu closes on a click anywhere else, or Escape.
-  const menuRef = useRef<HTMLDivElement>(null);
   const gearRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!menuRef.current?.contains(t) && !gearRef.current?.contains(t)) setMenu(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
-    window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [menu]);
 
   // Sleep timer: minutes left, refreshed while it runs.
   const [now, setNow] = useState(Date.now());
@@ -263,7 +272,7 @@ export function PlayerView({ player }: { player: Player }) {
 
   return (
     <OpenArtist.Provider value={openArtist}>
-    <div className={`player-view ${mvFull ? 'mv-full' : ''} ${bg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''} view-${view.kind} style-${nowStyle}`}>
+    <div className={`player-view ${menu ? 'rpanel-open' : ''} ${mvFull ? 'mv-full' : ''} ${bg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''} view-${view.kind} style-${nowStyle}`}>
       {/* The colour layer underneath shows through if the picture fails to load. */}
       <div
         className="player-bg"
@@ -293,15 +302,6 @@ export function PlayerView({ player }: { player: Player }) {
         </button>
       )}
 
-      {view.kind === 'now' && (
-        <div className="now-styles" role="group" aria-label={x.nowStyle}>
-          {NOW_STYLES.map(({ s, icon: Icon }) => (
-            <button key={s} className={nowStyle === s ? 'active' : ''} aria-pressed={nowStyle === s} onClick={() => chooseStyle(s)}>
-              <Icon size={14} /> {x.nowStyles[s]}
-            </button>
-          ))}
-        </div>
-      )}
 
       {view.kind === 'now' && nowStyle === 'video' ? (
         <section className={`now-video ${mvFull ? 'full' : ''}`} aria-label={x.now}>
@@ -417,63 +417,104 @@ export function PlayerView({ player }: { player: Player }) {
       )}
       <input ref={fileRef} type="file" accept="audio/*" multiple hidden onChange={addFiles} />
 
-      <div className="bg-pick" ref={menuRef}>
-        {menu && (
-          <div className="bg-menu">
-            <button className="btn-small" onClick={() => (setMenu(false), bgRef.current?.click())}>
-              <ImagePlus size={13} /> {x.bgPick}
+      {/* Customize: a panel that slides in from the right, like Your Library on the left. */}
+      {menu ? (
+        <aside className="side-panel right-panel" aria-label={x.customize}>
+          <header>
+            <h2>{x.customize}</h2>
+            <button className="icon-btn" onClick={() => setMenu(false)} title={x.hideCustomize} aria-label={x.hideCustomize}>
+              <PanelRightClose size={17} />
             </button>
-            <button className={`btn-small ${bg ? '' : 'on'}`} onClick={() => (setMenu(false), setPicture(null))}>
-              <Music size={13} /> {x.bgAuto}
-            </button>
-            <div className="menu-group" title={x.fadeNote}>
-              <small>{x.fade}</small>
-              <div className="menu-chips">
+          </header>
+          <div className="rp-body">
+            <section>
+              <h3>{x.nowStyle}</h3>
+              <div className="style-tiles">
+                {NOW_STYLES.map(({ s, icon: Icon }) => (
+                  <button key={s} className={nowStyle === s ? 'active' : ''} aria-pressed={nowStyle === s} onClick={() => chooseStyle(s)}>
+                    <Icon size={20} />
+                    <span>{x.nowStyles[s]}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <Toggle on={subs} onChange={toggleSubs} icon={Captions} label={x.subs} note={x.subsNote} />
+              <Toggle
+                on={player.autoplay}
+                onChange={() => player.setAutoplay(!player.autoplay)}
+                icon={InfinityIcon}
+                label={x.autoplay}
+                note={x.autoplayNote}
+              />
+            </section>
+
+            <section>
+              <h3>{x.bg}</h3>
+              <div className="rp-row">
+                <button className="pill-btn" onClick={() => bgRef.current?.click()}>
+                  <ImagePlus size={14} /> {bg ? x.bgChange : x.bgPick}
+                </button>
+                {bg && (
+                  <button className="pill-btn" onClick={() => setPicture(null)}>
+                    <Trash2 size={14} /> {x.bgRemove}
+                  </button>
+                )}
+              </div>
+              <p className="rp-note">{bg ? x.bgNoteOwn : x.bgNoteAuto}</p>
+            </section>
+
+            <section title={x.fadeNote}>
+              <h3>{x.fade}</h3>
+              <div className="rp-chips">
                 {[0, 3, 6, 10].map((n) => (
-                  <button key={n} className={`btn-small ${player.fade === n ? 'on' : ''}`} onClick={() => player.setFade(n)}>
+                  <button key={n} className={player.fade === n ? 'on' : ''} onClick={() => player.setFade(n)}>
                     {n ? x.sec.replace('{n}', String(n)) : x.off}
                   </button>
                 ))}
               </div>
-            </div>
-            <div className="menu-group">
-              <small>
+            </section>
+
+            <section>
+              <h3>
                 {x.sleep}
-                {sleepText && ` · ${sleepText}`}
-              </small>
-              <div className="menu-chips">
-                <button className={`btn-small ${!player.sleep ? 'on' : ''}`} onClick={() => player.setSleep(null)}>
+                {sleepText && <span className="rp-status"> · {sleepText}</span>}
+              </h3>
+              <div className="rp-chips">
+                <button className={!player.sleep ? 'on' : ''} onClick={() => player.setSleep(null)}>
                   {x.off}
                 </button>
                 {[15, 30, 60].map((m) => (
-                  <button key={m} className="btn-small" onClick={() => player.setSleep({ until: Date.now() + m * 60_000 })}>
+                  <button key={m} onClick={() => player.setSleep({ until: Date.now() + m * 60_000 })}>
                     {x.min.replace('{n}', String(m))}
                   </button>
                 ))}
-                <button className={`btn-small ${player.sleep === 'end' ? 'on' : ''}`} onClick={() => player.setSleep('end')}>
+                <button className={player.sleep === 'end' ? 'on' : ''} onClick={() => player.setSleep('end')}>
                   {x.sleepEnd}
                 </button>
               </div>
-            </div>
-            {canMini && (
-              <button className="btn-small" title={x.miniNote} onClick={() => (setMenu(false), setMini(true))}>
-                <PictureInPicture2 size={13} /> {x.mini}
+            </section>
+
+            <section className="rp-links">
+              {canMini && (
+                <button onClick={() => setMini(true)} title={x.miniNote}>
+                  <PictureInPicture2 size={16} /> {x.mini}
+                </button>
+              )}
+              <button onClick={() => setKeysHelp(true)}>
+                <Keyboard size={16} /> {x.shortcuts}
               </button>
-            )}
-            <button
-              className={`btn-small ${player.autoplay ? 'on' : ''}`}
-              role="switch"
-              aria-checked={player.autoplay}
-              title={x.autoplayNote}
-              onClick={() => player.setAutoplay(!player.autoplay)}
-            >
-              <InfinityIcon size={13} /> {x.autoplay}: {player.autoplay ? x.on : x.off}
-            </button>
-            <button className="btn-small" onClick={() => (setMenu(false), setKeysHelp(true))}>
-              <Keyboard size={13} /> {x.shortcuts}
-            </button>
+            </section>
           </div>
-        )}
+        </aside>
+      ) : (
+        <button className="panel-open-btn right" onClick={() => setMenu(true)} title={x.customize} aria-label={x.customize}>
+          <PanelRightOpen size={18} />
+        </button>
+      )}
+
+      <div className="bg-pick">
         {sleepText && !menu && (
           <button className="sleep-badge" title={x.sleep} onClick={() => setMenu(true)}>
             <Moon size={12} /> {sleepText}

@@ -1715,6 +1715,7 @@ a {
 
 /* ---- glass surfaces ---- */
 .queue-panel,
+.right-panel,
 .player-bar,
 .bg-menu {
   background: rgba(14, 15, 20, 0.55);
@@ -3303,20 +3304,241 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   font-weight: 600;
 }
 
-/* The area between the nav and the player bar (beside Your Library when it's open). */
+/* The player bar's edges, so Now Playing lines up with it (same sums as .player-bar). */
+.player-view {
+  --bar-w: min(1240px, calc(100% - 40px));
+  --bar-l: calc(50% - var(--bar-w) / 2);
+}
+.player-view.panel-open {
+  --bar-w: min(1240px, calc(100% - 384px));
+  --bar-l: calc(364px + (100% - 384px) / 2 - var(--bar-w) / 2);
+}
+/* The area between the nav and the player bar, edge to edge with the bar (and clear of the
+   Customize panel when it's open). */
 .now-video,
 .now-image,
 .live-lyrics.ll-cards {
   position: absolute;
-  left: 28px;
-  right: 28px;
+  left: var(--bar-l);
+  width: var(--bar-w);
   z-index: 2;
-  transition: left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.player-view.panel-open .now-video,
-.player-view.panel-open .now-image,
-.player-view.panel-open .live-lyrics.ll-cards {
-  left: 364px;
+.player-view.rpanel-open .now-video,
+.player-view.rpanel-open .now-image,
+.player-view.rpanel-open .live-lyrics.ll-cards {
+  width: calc(100% - var(--bar-l) - 368px);
+}
+.player-view.rpanel-open .stage {
+  right: 344px;
+}
+.player-view.rpanel-open .music-main {
+  right: 368px;
+}
+
+/* ---------- Customize: the panel on the right ---------- */
+.right-panel {
+  position: absolute;
+  right: 28px;
+  top: 64px;
+  bottom: 128px;
+  width: 320px;
+  z-index: 10;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: rp-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes rp-in {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+}
+.right-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 12px 6px 18px;
+}
+.right-panel h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.rp-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rp-body section {
+  padding: 10px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.rp-body section:last-child {
+  border-bottom: 0;
+}
+.rp-body h3 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.6);
+}
+.rp-status {
+  color: var(--accent-2);
+  font-weight: 500;
+}
+.style-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.style-tiles button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 6px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.75);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.style-tiles button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.style-tiles button.active {
+  border-color: var(--accent-2);
+  background: rgba(139, 92, 246, 0.18);
+  color: #fff;
+}
+.rp-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rp-toggle-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rp-toggle-text b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.rp-toggle-text small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.switch {
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  position: relative;
+  transition: background 0.2s;
+}
+.switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.switch.on {
+  background: var(--accent);
+}
+.switch.on i {
+  transform: translateX(14px);
+}
+.rp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rp-row .pill-btn {
+  padding: 8px 14px;
+  font-size: 12px;
+}
+.rp-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.rp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rp-chips button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.rp-chips button:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.rp-chips button.on {
+  background: #fff;
+  border-color: #fff;
+  color: #0a0b10;
+  font-weight: 600;
+}
+.rp-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rp-links button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.rp-links button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.panel-open-btn.right {
+  left: auto;
+  right: 20px;
+}
+.player-view.view-now:not(.rpanel-open) .panel-open-btn.right {
+  top: 64px;
 }
 
 /* Music video: as large as fits, the song and lyrics below it. */
@@ -3780,25 +4002,49 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   .np-overlay {
     bottom: 200px;
   }
-  .now-styles {
-    top: 48px;
-    right: 50%;
-    transform: translateX(50%);
-  }
   .now-video,
   .now-image,
   .player-view.panel-open .now-video,
   .player-view.panel-open .now-image {
-    top: 90px;
+    top: 54px;
     bottom: 236px;
     left: 8px;
-    right: 8px;
+    width: calc(100% - 16px);
   }
   .live-lyrics.ll-cards,
   .player-view.panel-open .live-lyrics.ll-cards {
     left: 8px;
-    right: 8px;
+    width: calc(100% - 16px);
     bottom: 470px;
+  }
+  .right-panel {
+    top: 46px;
+    left: 8px;
+    right: 8px;
+    bottom: 236px;
+    width: auto;
+    z-index: 13;
+  }
+  .player-view.rpanel-open .music-main {
+    right: 8px;
+  }
+  /* A panel is a screen of its own on a phone: what's behind it steps aside. */
+  .player-view:is(.rpanel-open, .panel-open) > :is(.now-video, .now-image, .stage, .live-lyrics, .music-main) {
+    display: none;
+  }
+  .right-panel,
+  .queue-panel {
+    background: rgba(14, 15, 20, 0.92);
+  }
+  .player-view.rpanel-open .stage {
+    right: 0;
+  }
+  .panel-open-btn.right {
+    display: grid;
+    top: 48px;
+    right: 8px;
+    width: 36px;
+    height: 36px;
   }
   .nv-frame {
     min-width: 0;
