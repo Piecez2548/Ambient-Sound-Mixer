@@ -18,16 +18,28 @@ export const SYNC_KEYS = [
   'asm:alarm',
   'asm:focus',
   'asm:lang',
+  // Music player: your library follows you too.
+  'asm:player:likedTracks',
+  'asm:player:playlists',
+  'asm:player:history',
 ] as const;
 export type SyncKey = (typeof SYNC_KEYS)[number];
 export const isSyncKey = (k: string): k is SyncKey => (SYNC_KEYS as readonly string[]).includes(k);
 
 /** Lists that are merged item-by-item (by id) when a device first joins. */
-const LIST_KEYS: SyncKey[] = ['asm:customSounds', 'asm:customTemplates'];
+const LIST_KEYS: SyncKey[] = ['asm:customSounds', 'asm:customTemplates', 'asm:player:likedTracks', 'asm:player:playlists'];
+
+/**
+ * The server takes up to 900,000 characters (base64 of the encrypted copy, about 4/3 of the
+ * JSON). If a huge library gets near that, listening history is the first thing left out.
+ */
+const MAX_JSON = 600_000;
+const DROPPABLE: SyncKey[] = ['asm:player:history'];
 
 const PROD_API = 'https://ambient-sound-mixer-lake.vercel.app/api/sync';
 const SYNC_API =
-  (import.meta.env.VITE_SYNC_API as string | undefined) ?? (location.hostname.endsWith('.vercel.app') ? '/api/sync' : PROD_API);
+  (import.meta.env.VITE_SYNC_API as string | undefined) ??
+  (typeof location !== 'undefined' && location.hostname.endsWith('.vercel.app') ? '/api/sync' : PROD_API);
 export const SYNC_SITE = 'https://ambient-sound-mixer-lake.vercel.app/';
 
 // ---------- Codes ----------
@@ -118,6 +130,10 @@ function localDoc(meta: SyncMeta): Doc {
     const v = storage.get(k);
     if (v !== undefined) values[k] = v;
   }
+  for (const k of DROPPABLE) {
+    if (JSON.stringify(values).length <= MAX_JSON) break;
+    delete values[k];
+  }
   return { v: 1, values, ts: { ...meta.ts } };
 }
 
@@ -133,13 +149,20 @@ function unionById(local: unknown, remote: unknown) {
  * first sync of a joining device, personal lists are combined instead.
  * Returns true if this device still has something newer than the cloud.
  */
-function merge(meta: SyncMeta, remote: Doc, joining: boolean) {
+function merge(meta: SyncMeta, remote: Doc, joining: boolean, fresh: ReadonlySet<SyncKey> = new Set()) {
   let localNewer = false;
   for (const k of SYNC_KEYS) {
     const rTs = remote.ts[k] ?? 0;
     const lTs = meta.ts[k] ?? 0;
     const hasRemote = k in remote.values;
-    if (joining && LIST_KEYS.includes(k) && hasRemote) {
+    // A key this device has never synced (new in this version) is treated like joining, for that
+    // key. Joining with something the cloud doesn't have yet: upload it.
+    if ((joining || fresh.has(k)) && !hasRemote && storage.get(k) !== undefined) {
+      meta.ts[k] = Date.now();
+      localNewer = true;
+      continue;
+    }
+    if ((joining || fresh.has(k)) && LIST_KEYS.includes(k) && hasRemote) {
       const merged = unionById(storage.get(k), remote.values[k]);
       applyRemote(k, merged);
       const grew = merged.length > (Array.isArray(remote.values[k]) ? (remote.values[k] as unknown[]).length : 0);
@@ -196,7 +219,11 @@ export async function syncOnce(joining = false): Promise<SyncMeta | null> {
   const started = Date.now();
   const keys = await deriveKeys(meta.code);
 
-  const pulled = await call('GET', `?id=${keys.id}${meta.rev && !joining ? `&rev=${meta.rev}` : ''}`);
+  // Keys this device has data for but has never synced (added in a newer version, e.g. the music
+  // library): they need the full cloud copy to be combined with.
+  const fresh = new Set(SYNC_KEYS.filter((k) => meta.ts[k] === undefined && storage.get(k) !== undefined && meta.rev > 0));
+  const quick = meta.rev && !joining && fresh.size === 0;
+  const pulled = await call('GET', `?id=${keys.id}${quick ? `&rev=${meta.rev}` : ''}`);
   let push = false;
   if (pulled.status === 200 && !pulled.data.unchanged) {
     let remote: Doc;
@@ -205,7 +232,7 @@ export async function syncOnce(joining = false): Promise<SyncMeta | null> {
     } catch {
       throw new SyncError('badData');
     }
-    push = merge(meta, remote, joining);
+    push = merge(meta, remote, joining, fresh);
     meta.rev = pulled.data.rev;
   } else if (pulled.status === 404) {
     // Joining a code nobody has used: almost certainly a typo — don't create a new space.

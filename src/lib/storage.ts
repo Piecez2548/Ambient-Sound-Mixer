@@ -44,11 +44,18 @@ export function applyRemote(key: string, value: unknown) {
   remoteSubscribers.get(key)?.forEach((fn) => fn(value));
 }
 
-export function usePersistentState<T>(key: string, initial: T) {
+/**
+ * State kept in localStorage (and synced, for sync keys). `initial` may be a function (only run
+ * when nothing is stored). `save` picks what gets stored, e.g. leaving out local files.
+ */
+export function usePersistentState<T>(key: string, initial: T | (() => T), save?: (value: T) => T) {
   const [value, setValue] = useState<T>(() => {
     const stored = storage.get<T>(key);
-    return stored === undefined ? initial : stored;
+    if (stored !== undefined) return stored;
+    return typeof initial === 'function' ? (initial as () => T)() : initial;
   });
+  const saveRef = useRef(save);
+  saveRef.current = save;
   const previous = useRef(value);
   const fromRemote = useRef(false);
 
@@ -67,7 +74,7 @@ export function usePersistentState<T>(key: string, initial: T) {
   useEffect(() => {
     if (Object.is(previous.current, value)) return; // first render: nothing changed
     previous.current = value;
-    storage.set(key, value);
+    storage.set(key, saveRef.current ? saveRef.current(value) : value);
     if (fromRemote.current) {
       fromRemote.current = false;
       return;

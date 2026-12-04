@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
+import { usePersistentState } from '../lib/storage';
 import type { Track } from './usePlayer';
 
 export interface Playlist {
@@ -16,11 +17,9 @@ const KEY = 'asm:player:playlists';
 const keepable = (t: Track) => !t.url.startsWith('blob:');
 const newId = () => `pl:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+/** Nothing saved under KEY yet: older versions saved { name: tracks } under asm:player:lists. */
 function load(): Playlist[] {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as Playlist[];
-    // Older versions saved { name: tracks } under asm:player:lists.
     const old = JSON.parse(localStorage.getItem('asm:player:lists') ?? '{}') as Record<string, Track[]>;
     return Object.entries(old).map(([name, tracks], i) => ({ id: `pl:old${i}`, name, tracks, createdAt: Date.now() - i }));
   } catch {
@@ -28,17 +27,12 @@ function load(): Playlist[] {
   }
 }
 
-/** Your playlists (Spotify's "Your Library"). Kept in localStorage. */
-export function useLibrary() {
-  const [playlists, setPlaylists] = useState<Playlist[]>(load);
+/** Local files only work in this session on this device, so they aren't saved (or synced). */
+const saveable = (l: Playlist[]) => l.map((p) => ({ ...p, tracks: p.tracks.filter(keepable) }));
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(playlists.map((p) => ({ ...p, tracks: p.tracks.filter(keepable) }))));
-    } catch {
-      /* full or blocked */
-    }
-  }, [playlists]);
+/** Your playlists (Spotify's "Your Library"). Kept in localStorage and synced between devices. */
+export function useLibrary() {
+  const [playlists, setPlaylists] = usePersistentState<Playlist[]>(KEY, load, saveable);
 
   const create = useCallback((name: string, tracks: Track[] = [], extra: Partial<Playlist> = {}) => {
     const p: Playlist = { id: newId(), name: name.trim() || 'Playlist', tracks, createdAt: Date.now(), ...extra };

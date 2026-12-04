@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveLookup, similarTracks, songKey } from '../lib/music';
 import { getPlayer, setVideoEvents, setVideoPlaying, showVideo } from '../lib/videoHost';
 import { indexAfterMove, moveItem, nextIndex } from './queue';
+import { usePersistentState } from '../lib/storage';
 
 export interface Track {
   id: string;
@@ -42,6 +43,7 @@ const write = (key: string, value: unknown) => {
   }
 };
 const keepable = (t: Track) => !t.url.startsWith('blob:');
+const keepTracks = (list: Track[]) => list.filter(keepable);
 const YT_ENDED = 0;
 const YT_PLAYING = 1;
 const YT_PAUSED = 2;
@@ -61,8 +63,9 @@ export function usePlayer() {
   const [volume, setVolumeState] = useState(() => read('asm:player:volume', 80));
   const [repeat, setRepeat] = useState<Repeat>(() => read<Repeat>('asm:player:repeat', 'all'));
   // Liked Songs keeps whole tracks (so it works as a playlist). Older versions kept only ids.
-  const [likedTracks, setLikedTracks] = useState<Track[]>(() => read<Track[]>('asm:player:likedTracks', []));
-  const [history, setHistory] = useState<Track[]>(() => read<Track[]>('asm:player:history', []));
+  // Both are synced between devices (lib/sync.ts); local files are left out.
+  const [likedTracks, setLikedTracks] = usePersistentState<Track[]>('asm:player:likedTracks', [], keepTracks);
+  const [history, setHistory] = usePersistentState<Track[]>('asm:player:history', [], keepTracks);
   // Autoplay: when the queue runs out, keep going with similar songs (on by default, as in Spotify).
   const [autoplay, setAutoplay] = useState(() => read('asm:player:autoplay', true));
   useEffect(() => write('asm:player:autoplay', autoplay), [autoplay]);
@@ -95,8 +98,6 @@ export function usePlayer() {
   useEffect(() => write('asm:player:index', index), [index]);
   useEffect(() => write('asm:player:volume', volume), [volume]);
   useEffect(() => write('asm:player:repeat', repeat), [repeat]);
-  useEffect(() => write('asm:player:likedTracks', likedTracks.filter(keepable)), [likedTracks]);
-  useEffect(() => write('asm:player:history', history.filter(keepable)), [history]);
 
   const next = useCallback(
     (auto = false) => {
