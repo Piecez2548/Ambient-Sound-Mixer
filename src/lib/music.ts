@@ -135,8 +135,20 @@ function csvRows(text: string): string[][] {
 }
 
 /**
+ * Several artists in one field. Exportify writes them comma-separated with commas inside a name
+ * escaped ("A\, B,C" = "A, B" and "C"); others use ";" or ", ". Result: "A, B, C".
+ */
+function artists(field: string) {
+  return field
+    .split(/(?<!\\)[,;]/)
+    .map((a) => a.replace(/\\,/g, ',').trim())
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
  * A playlist exported as CSV (Exportify, TuneMyMusic, Soundiiz, a spreadsheet…). Finds the title,
- * artist and length columns by their header names.
+ * artist, length and cover columns by their header names.
  */
 export function parsePlaylistCsv(text: string): NamedSong[] {
   const rows = csvRows(text);
@@ -154,6 +166,7 @@ export function parsePlaylistCsv(text: string): NamedSong[] {
   const artist = col(/^artist name\(s\)$/, /^artist name$/, /^artists?$/, /^artist.?names?/, /artist(?!.*(uri|id|url))/);
   const ms = col(/duration \(ms\)/, /duration_ms/);
   const secs = col(/^duration$/, /^length$/, /^time$/);
+  const cover = col(/^album image url$/, /image url/, /artwork/, /cover/);
   if (title < 0) return [];
   return rows
     .slice(1)
@@ -164,10 +177,11 @@ export function parsePlaylistCsv(text: string): NamedSong[] {
         const v = (r[secs] ?? '').trim();
         duration = v.includes(':') ? v.split(':').reduce((a, b) => a * 60 + Number(b), 0) : Number(v) || 0;
       }
+      const image = cover >= 0 ? (r[cover] ?? '').trim() : '';
       return {
-        title: (r[title] ?? '').trim(),
-        artist: artist >= 0 ? (r[artist] ?? '').replace(/\s*;\s*/g, ', ').trim() : '',
-        cover: null,
+        title: (r[title] ?? '').replace(/\s+/g, ' ').trim(),
+        artist: artist >= 0 ? artists(r[artist] ?? '') : '',
+        cover: /^https:\/\//.test(image) ? image : null,
         duration,
       };
     })
