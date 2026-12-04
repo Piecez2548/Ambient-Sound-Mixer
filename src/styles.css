@@ -2955,6 +2955,41 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
 }
 
 /* Library panel items */
+/* A library row: the item, plus a ⋯ button that shows on hover (always on touch screens). */
+.lib-row {
+  position: relative;
+}
+.lib-row.active .lib-item {
+  background: rgba(255, 255, 255, 0.12);
+}
+.lib-row .lib-item {
+  padding-right: 40px;
+}
+.lib-more {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+}
+.lib-row:hover .lib-more,
+.lib-row.menu-open .lib-more,
+.lib-more:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .lib-more {
+    opacity: 1;
+  }
+}
+.lib-menu {
+  top: calc(50% + 16px);
+  right: 6px;
+  min-width: 190px;
+}
+.menu-pop button.danger {
+  color: #f87171;
+}
 .lib-item {
   display: flex;
   align-items: center;

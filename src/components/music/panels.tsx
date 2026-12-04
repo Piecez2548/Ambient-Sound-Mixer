@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Download, PanelLeftClose, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Download, MoreHorizontal, PanelLeftClose, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
 import { findLyrics, type Lyrics } from '../../lib/lyrics';
 import { lookupTrack, MusicError, parsePlaylistCsv, parseSongList, spotifyImport, youtubePlaylist } from '../../lib/music';
 import { registerSlot } from '../../lib/videoHost';
@@ -66,25 +66,55 @@ export function LibraryPanel({
 
       {tab === 'lists' && (
         <div className="track-list">
-          <button className={`lib-item ${selected === 'liked' ? 'active' : ''}`} onClick={() => open({ kind: 'playlist', id: 'liked' })}>
-            <LikedArt className="thumb" />
-            <span className="track-text">
-              <b>{x.liked}</b>
-              <small>
-                {x.playlist} · {x.songsCount.replace('{n}', String(player.likedTracks.length))}
-              </small>
-            </span>
-          </button>
+          <LibRow
+            active={selected === 'liked'}
+            onOpen={() => open({ kind: 'playlist', id: 'liked' })}
+            art={<LikedArt className="thumb" />}
+            title={x.liked}
+            sub={`${x.playlist} · ${x.songsCount.replace('{n}', String(player.likedTracks.length))}`}
+            actions={[
+              { label: x.play, icon: Play, disabled: !player.likedTracks.length, run: () => player.playList(player.likedTracks) },
+              {
+                label: x.clearLiked,
+                icon: Trash2,
+                danger: true,
+                disabled: !player.likedTracks.length,
+                run: () => {
+                  if (window.confirm(x.clearLikedConfirm.replace('{n}', String(player.likedTracks.length)))) player.clearLiked();
+                },
+              },
+            ]}
+          />
           {library.playlists.map((p) => (
-            <button key={p.id} className={`lib-item ${selected === p.id ? 'active' : ''}`} onClick={() => open({ kind: 'playlist', id: p.id })}>
-              <Mosaic tracks={p.tracks} cover={p.cover} className="thumb" />
-              <span className="track-text">
-                <b>{p.name}</b>
-                <small>
-                  {p.source === 'spotify' ? 'Spotify' : x.playlist} · {x.songsCount.replace('{n}', String(p.tracks.length))}
-                </small>
-              </span>
-            </button>
+            <LibRow
+              key={p.id}
+              active={selected === p.id}
+              onOpen={() => open({ kind: 'playlist', id: p.id })}
+              art={<Mosaic tracks={p.tracks} cover={p.cover} className="thumb" />}
+              title={p.name}
+              sub={`${p.source === 'spotify' ? 'Spotify' : x.playlist} · ${x.songsCount.replace('{n}', String(p.tracks.length))}`}
+              actions={[
+                { label: x.play, icon: Play, disabled: !p.tracks.length, run: () => player.playList(p.tracks) },
+                {
+                  label: x.rename,
+                  icon: Pencil,
+                  run: () => {
+                    const name = window.prompt(x.playlistName, p.name);
+                    if (name) library.rename(p.id, name);
+                  },
+                },
+                {
+                  label: x.delete,
+                  icon: Trash2,
+                  danger: true,
+                  run: () => {
+                    if (!window.confirm(x.deleteConfirm.replace('{n}', p.name))) return;
+                    library.remove(p.id);
+                    if (selected === p.id) open({ kind: 'home' });
+                  },
+                },
+              ]}
+            />
           ))}
         </div>
       )}
@@ -138,6 +168,72 @@ export function LibraryPanel({
         </div>
       )}
     </aside>
+  );
+}
+
+// ---------- a row in Your Library, with a ⋯ menu (also on right-click) ----------
+interface RowAction {
+  label: string;
+  icon: typeof Play;
+  run: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+}
+function LibRow({
+  active, onOpen, art, title, sub, actions,
+}: { active: boolean; onOpen: () => void; art: ReactNode; title: string; sub: string; actions: RowAction[] }) {
+  const x = useText();
+  const [menu, setMenu] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setMenu(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
+  return (
+    <div
+      ref={ref}
+      className={`lib-row ${active ? 'active' : ''} ${menu ? 'menu-open' : ''}`}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setMenu(true);
+      }}
+    >
+      <button className="lib-item" onClick={onOpen}>
+        {art}
+        <span className="track-text">
+          <b>{title}</b>
+          <small>{sub}</small>
+        </span>
+      </button>
+      <button className="icon-btn lib-more" aria-label={x.more} title={x.more} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+        <MoreHorizontal size={16} />
+      </button>
+      {menu && (
+        <div className="menu-pop lib-menu" role="menu">
+          {actions.map((a) => (
+            <button
+              key={a.label}
+              role="menuitem"
+              className={a.danger ? 'danger' : ''}
+              disabled={a.disabled}
+              onClick={() => {
+                setMenu(false);
+                a.run();
+              }}
+            >
+              <a.icon size={14} /> {a.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
