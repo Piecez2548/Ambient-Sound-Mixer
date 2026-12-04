@@ -16,9 +16,10 @@ ureq = { version = "2", features = ["json"] }
 
 [build-dependencies]
 slint-build = "1.19.1"
+winresource = "0.1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
+windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
 
 [profile.release]
 opt-level = "s"

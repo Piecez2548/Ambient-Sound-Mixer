@@ -538,6 +538,42 @@ fn open_mixer() {
     }
 }
 
+/// winit only sets the small window icon; give the taskbar / Alt+Tab the big one from the
+/// icon embedded in the .exe (resource id 1). Runs once, as soon as our window exists.
+#[cfg(windows)]
+fn taskbar_icon() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows_sys::Win32::{
+        Foundation::{HWND, LPARAM, WPARAM},
+        System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentProcessId},
+        UI::WindowsAndMessaging::*,
+    };
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if DONE.load(Ordering::Relaxed) {
+        return;
+    }
+    unsafe extern "system" fn each(hwnd: HWND, _: LPARAM) -> i32 {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid != GetCurrentProcessId() || SendMessageW(hwnd, WM_GETICON, ICON_SMALL as WPARAM, 0) == 0 {
+            return 1;
+        }
+        let module = GetModuleHandleW(std::ptr::null());
+        let (cx, cy) = (GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON));
+        let icon = LoadImageW(module, 1 as _, IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
+        if !icon.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG as WPARAM, icon as LPARAM);
+            DONE.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        0
+    }
+    unsafe {
+        EnumWindows(Some(each), 0);
+    }
+}
+#[cfg(not(windows))]
+fn taskbar_icon() {}
+
 fn main() {
     let ui = AppWindow::new().expect("window");
     let th = is_thai();
@@ -698,7 +734,10 @@ fn main() {
     });
 
     let timer = slint::Timer::default();
-    timer.start(slint::TimerMode::Repeated, Duration::from_millis(150), || with_app(|a| a.tick()));
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(150), || {
+        taskbar_icon();
+        with_app(|a| a.tick())
+    });
 
     with_app(|a| {
         a.set_bg_path(bg_path);
