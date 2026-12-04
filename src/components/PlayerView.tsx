@@ -48,6 +48,24 @@ export function PlayerView({ player }: { player: Player }) {
 
   const [keysHelp, setKeysHelp] = useState(false);
 
+  // The settings menu closes on a click anywhere else, or Escape.
+  const menuRef = useRef<HTMLDivElement>(null);
+  const gearRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !gearRef.current?.contains(t)) setMenu(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
+
   // Sleep timer: minutes left, refreshed while it runs.
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -244,7 +262,7 @@ export function PlayerView({ player }: { player: Player }) {
       )}
       <input ref={fileRef} type="file" accept="audio/*" multiple hidden onChange={addFiles} />
 
-      <div className="bg-pick">
+      <div className="bg-pick" ref={menuRef}>
         {menu && (
           <div className="bg-menu">
             <button className="btn-small" onClick={() => (setMenu(false), bgRef.current?.click())}>
@@ -302,13 +320,10 @@ export function PlayerView({ player }: { player: Player }) {
           </div>
         )}
         {sleepText && !menu && (
-          <span className="sleep-badge" title={x.sleep}>
+          <button className="sleep-badge" title={x.sleep} onClick={() => setMenu(true)}>
             <Moon size={12} /> {sleepText}
-          </span>
+          </button>
         )}
-        <button className="icon-btn round" title={x.settings} aria-label={x.settings} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-          <SlidersHorizontal size={17} />
-        </button>
         <input ref={bgRef} type="file" accept="image/*" hidden onChange={pickBg} />
       </div>
 
@@ -366,6 +381,21 @@ export function PlayerView({ player }: { player: Player }) {
           </button>
         </div>
         <div className="bar-right">
+          {canMini && (
+            <button className="icon-btn" onClick={() => setMini(true)} title={x.mini} aria-label={x.mini}>
+              <PictureInPicture2 size={17} />
+            </button>
+          )}
+          <button
+            ref={gearRef}
+            className={`icon-btn ${menu ? 'on' : ''}`}
+            title={x.settings}
+            aria-label={x.settings}
+            aria-expanded={menu}
+            onClick={() => setMenu((m) => !m)}
+          >
+            <SlidersHorizontal size={17} />
+          </button>
           <button className={`icon-btn ${np ? 'on' : ''}`} onClick={() => setNp((v) => !v)} title={x.lyrics} aria-label={x.lyrics}>
             <MicVocal size={17} />
           </button>

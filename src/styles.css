@@ -2016,7 +2016,8 @@ a {
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
-  z-index: 12;
+  /* above the YouTube video layer (45), below dialogs (50) */
+  z-index: 46;
 }
 .bg-menu {
   display: flex;
@@ -2246,9 +2247,6 @@ a {
 }
 .player-view.panel-open .music-main {
   left: 364px;
-}
-.player-view:not(.view-now) .bg-pick {
-  display: none;
 }
 .page {
   padding: 24px 28px 40px;
@@ -2761,6 +2759,9 @@ a {
   background: rgba(14, 15, 20, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: var(--accent-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 /* ---- mini player: the window is a small always-on-top bar ---- */
