@@ -3,7 +3,9 @@ import type { Track } from '../state/usePlayer';
 import { storage } from './storage';
 
 const PROD = 'https://ambient-sound-mixer-lake.vercel.app/api/music';
-const API = (import.meta.env.VITE_MUSIC_API as string | undefined) ?? (location.hostname.endsWith('.vercel.app') ? '/api/music' : PROD);
+const API =
+  (import.meta.env.VITE_MUSIC_API as string | undefined) ??
+  (typeof location !== 'undefined' && location.hostname.endsWith('.vercel.app') ? '/api/music' : PROD);
 
 interface Song {
   id: string;

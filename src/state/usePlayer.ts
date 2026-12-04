@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveLookup, similarTracks, songKey } from '../lib/music';
 import { getPlayer, setVideoEvents, setVideoPlaying, showVideo } from '../lib/videoHost';
+import { indexAfterMove, moveItem, nextIndex } from './queue';
 
 export interface Track {
   id: string;
@@ -99,12 +100,7 @@ export function usePlayer() {
 
   const next = useCallback(
     (auto = false) => {
-      setIndex((i) => {
-        if (queue.length === 0) return 0;
-        if (auto && repeat === 'one') return i;
-        if (i + 1 < queue.length) return i + 1;
-        return repeat === 'all' || !auto ? 0 : i;
-      });
+      setIndex((i) => nextIndex(i, queue.length, repeat, auto));
     },
     [queue.length, repeat],
   );
@@ -419,16 +415,15 @@ export function usePlayer() {
   );
 
   /** Drag-and-drop in the queue. */
-  const moveInQueue = useCallback((from: number, to: number) => {
-    setQueue((q) => {
-      if (from === to || from < 0 || to < 0 || from >= q.length || to >= q.length) return q;
-      const nq = [...q];
-      const [item] = nq.splice(from, 1);
-      nq.splice(to, 0, item);
-      setIndex((cur) => (cur === from ? to : from < cur && to >= cur ? cur - 1 : from > cur && to <= cur ? cur + 1 : cur));
-      return nq;
-    });
-  }, []);
+  const moveInQueue = useCallback(
+    (from: number, to: number) => {
+      if (from === to || from < 0 || to < 0 || from >= queue.length || to >= queue.length) return;
+      // Two separate pure updates (an update inside another's updater runs twice in StrictMode).
+      setQueue((q) => moveItem(q, from, to));
+      setIndex((cur) => indexAfterMove(cur, from, to));
+    },
+    [queue.length],
+  );
 
   const shuffle = useCallback(() => {
     setQueue((q) => {
