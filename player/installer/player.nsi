@@ -5,6 +5,11 @@ Unicode true
   !define VER "0.0.0"
 !endif
 !define EXE "ambient-player.exe"
+!ifdef SIGN
+  ; build.ps1 passes a signing script when a certificate is configured.
+  !finalize '"${SIGN}" "%1"' = 0
+  !uninstfinalize '"${SIGN}" "%1"' = 0
+!endif
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 Name "${APP}"
 OutFile "..\target\release\Ambient-Player-${VER}-setup.exe"
