@@ -1,5 +1,5 @@
-import { AudioLines, Cloud, CloudAlert, CloudCheck, Copy, Download, Minus, RefreshCw, Square, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { AudioLines, Check, Cloud, CloudAlert, CloudCheck, Copy, Download, Globe, Minus, RefreshCw, Square, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { LANGS, useI18n } from '../i18n';
 import type { UpdateState } from '../state/useUpdate';
 import type { Sync } from '../state/useSync';
@@ -33,6 +33,50 @@ function WindowControls() {
       <button className="close" aria-label="Close" onClick={() => void win().then((w) => w.close())}>
         <X size={16} />
       </button>
+    </div>
+  );
+}
+
+// Language: a globe that opens a short list.
+function LangMenu({ lang, setLang, label }: { lang: string; setLang: (l: (typeof LANGS)[number]) => void; label: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  return (
+    <div className="lang-menu" ref={ref}>
+      <button className={`tb-icon ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} title={label} aria-label={label} aria-expanded={open}>
+        <Globe size={15} />
+        <span className="lang-code">{lang === 'th' ? 'TH' : 'EN'}</span>
+      </button>
+      {open && (
+        <div className="lang-pop" role="menu">
+          {LANGS.map((l) => (
+            <button
+              key={l}
+              role="menuitemradio"
+              aria-checked={lang === l}
+              lang={l}
+              onClick={() => {
+                setLang(l);
+                setOpen(false);
+              }}
+            >
+              <span>{l === 'th' ? 'ไทย' : 'English'}</span>
+              {lang === l && <Check size={14} />}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -81,21 +125,19 @@ export function TitleBar({ playing, count, extra, sync, onOpenSync, update, mode
           </button>
         )}
         {extra && <span className="titlebar-pill">{extra}</span>}
-        <span className={`dot ${playing && count > 0 ? 'live' : ''}`} />
-        <span className="status-text">
-          {playing && count > 0 ? t('status.playing', { n: count, s: count > 1 ? 's' : '' }) : t('status.paused')}
-        </span>
-        <button className={`sync-btn ${sync.status}`} onClick={onOpenSync} title={syncTitle} aria-label={t('sync.title')}>
-          <SyncIcon size={14} className={sync.status === 'syncing' ? 'spin' : ''} />
-          <span>{t('sync.button')}</span>
+        {/* The ambient sounds' state: only in that mode (the music has its own player bar). */}
+        {mode === 'mixer' && (
+          <span className="mixer-status">
+            <span className={`dot ${playing && count > 0 ? 'live' : ''}`} />
+            <span className="status-text">
+              {playing && count > 0 ? t('status.playing', { n: count, s: count > 1 ? 's' : '' }) : t('status.paused')}
+            </span>
+          </span>
+        )}
+        <button className={`tb-icon sync-btn ${sync.status}`} onClick={onOpenSync} title={syncTitle} aria-label={t('sync.title')}>
+          <SyncIcon size={15} className={sync.status === 'syncing' ? 'spin' : ''} />
         </button>
-        <div className="lang-switch" role="group" aria-label={t('lang.switch')}>
-          {LANGS.map((l) => (
-            <button key={l} className={lang === l ? 'active' : ''} onClick={() => setLang(l)} aria-pressed={lang === l} lang={l}>
-              {l === 'th' ? 'ไทย' : 'EN'}
-            </button>
-          ))}
-        </div>
+        <LangMenu lang={lang} setLang={setLang} label={t('lang.switch')} />
         {isTauri && <WindowControls />}
       </div>
     </div>

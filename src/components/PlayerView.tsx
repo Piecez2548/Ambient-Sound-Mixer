@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Clapperboard, GalleryHorizontal, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
+  Captions, Clapperboard, GalleryHorizontal, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
@@ -66,6 +66,21 @@ export function PlayerView({ player }: { player: Player }) {
     const s = readLS('asm:player:nowStyle');
     return s === 'video' || s === 'image' ? s : 'cards';
   });
+  // Lyrics as subtitles on Now Playing (on unless turned off).
+  const [subs, setSubs] = useState(() => readLS('asm:player:subs') !== 'off');
+  const toggleSubs = () => {
+    setSubs(!subs);
+    writeLS('asm:player:subs', subs ? 'off' : 'on');
+  };
+  // Mute remembers the volume to go back to.
+  const unmuteTo = useRef(50);
+  const toggleMute = () => {
+    if (player.volume === 0) player.setVolume(unmuteTo.current || 50);
+    else {
+      unmuteTo.current = player.volume;
+      player.setVolume(0);
+    }
+  };
   const chooseStyle = (s: NowStyle) => {
     setNowStyle(s);
     writeLS('asm:player:nowStyle', s);
@@ -275,7 +290,7 @@ export function PlayerView({ player }: { player: Player }) {
                 <b>{player.resolving ? x.finding : current.title}</b>
                 <em>{current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />}</em>
               </div>
-              <LiveLyrics player={player} className="ll-video" />
+              {subs && <LiveLyrics player={player} className="ll-video" />}
             </>
           ) : (
             <p className="hint">{x.loadingStart}</p>
@@ -288,7 +303,7 @@ export function PlayerView({ player }: { player: Player }) {
               <ImagePlus size={16} /> {x.bgPick}
             </button>
           )}
-          <LiveLyrics player={player} className="ll-image" />
+          {subs && <LiveLyrics player={player} className="ll-image" />}
           {current && (
             <div className="ni-card">
               {current.videoId ? <VideoSlot className="ni-video" /> : <Cover track={current} className="ni-video" />}
@@ -301,7 +316,7 @@ export function PlayerView({ player }: { player: Player }) {
         </section>
       ) : view.kind === 'now' ? (
         <>
-        <LiveLyrics player={player} className="ll-cards" />
+        {subs && <LiveLyrics player={player} className="ll-cards" />}
         <section className="stage" aria-label={x.now}>
           {current ? (
             <div className="carousel">
@@ -468,11 +483,6 @@ export function PlayerView({ player }: { player: Player }) {
           </button>
         </div>
         <div className="bar-right">
-          {canMini && (
-            <button className="icon-btn" onClick={() => setMini(true)} title={x.mini} aria-label={x.mini}>
-              <PictureInPicture2 size={17} />
-            </button>
-          )}
           <button
             ref={gearRef}
             className={`icon-btn ${menu ? 'on' : ''}`}
@@ -483,13 +493,24 @@ export function PlayerView({ player }: { player: Player }) {
           >
             <SlidersHorizontal size={17} />
           </button>
+          <button
+            className={`icon-btn ${subs ? 'on' : ''}`}
+            onClick={toggleSubs}
+            title={subs ? x.subsOff : x.subsOn}
+            aria-label={x.subs}
+            aria-pressed={subs}
+          >
+            <Captions size={18} />
+          </button>
           <button className={`icon-btn ${np ? 'on' : ''}`} onClick={() => setNp((v) => !v)} title={x.lyrics} aria-label={x.lyrics}>
             <MicVocal size={17} />
           </button>
           <button className={`icon-btn ${panel ? 'on' : ''}`} onClick={() => setPanel(!panel)} title={panel ? x.hidePanel : x.showPanel} aria-label={x.queue}>
             <ListMusic size={18} />
           </button>
-          {player.volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />}
+          <button className="icon-btn" onClick={toggleMute} title={player.volume === 0 ? x.unmute : x.mute} aria-label={player.volume === 0 ? x.unmute : x.mute}>
+            {player.volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />}
+          </button>
           <input type="range" min={0} max={100} value={player.volume} onChange={(e) => player.setVolume(Number(e.target.value))} aria-label={x.volume} />
           <button className="icon-btn" onClick={fullscreen} title={x.full} aria-label={x.full}>
             <Maximize size={16} />
