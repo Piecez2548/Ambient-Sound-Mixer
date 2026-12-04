@@ -40,6 +40,8 @@ global Icons {
     out property <string> plus: "M12 5v14 M5 12h14";
     out property <string> close: "M18 6L6 18 M6 6l12 12";
     out property <string> search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z M21 21l-4.3-4.3";
+    out property <string> panel-close: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M9 3v18 M16 15l-3-3 3-3";
+    out property <string> panel-open: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M9 3v18 M14 9l3 3-3 3";
 }
 
 component Icon inherits Path {
@@ -326,6 +328,7 @@ export component AppWindow inherits Window {
     in-out property <bool> menu-open: false;
 
     callback install-update();
+    callback panel-toggled(bool);
     callback play-index(int);
     callback play-result(int);
     callback add-result(int);
@@ -362,22 +365,12 @@ export component AppWindow inherits Window {
     }
     Rectangle { background: root.custom-bg ? @linear-gradient(180deg, #00000000 45%, #00000080 100%) : @linear-gradient(180deg, #0000004d 0%, #000000a6 100%); }
 
-    // Pointer over the empty background (not the panel, cards or bar): tuck the queue panel away.
-    stage-ta := TouchArea {
+    // A click on the empty background closes the background menu.
+    TouchArea {
         clicked => { root.menu-open = false; }
     }
-    Timer {
-        interval: 900ms;
-        running: stage-ta.has-hover && root.panel-open && root.has-current;
-        triggered => { root.panel-open = false; }
-    }
-    // ...and bring it back from the left edge.
-    edge-ta := TouchArea { x: 0px; y: 46px; width: 16px; height: root.height - 46px; }
-    Timer {
-        interval: 120ms;
-        running: edge-ta.has-hover && !root.panel-open;
-        triggered => { root.panel-open = true; }
-    }
+    // The queue panel opens and closes only with its buttons; the choice is remembered.
+    changed panel-open => { root.panel-toggled(self.panel-open); }
 
     // ---- top bar ----
     Rectangle {
@@ -425,7 +418,19 @@ export component AppWindow inherits Window {
         color: #ffffff99;
     }
 
-    // ---- queue panel ----
+    // ---- queue panel (and the button that brings it back) ----
+    if !root.panel-open: Rectangle {
+        x: 20px;
+        y: 62px;
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: open-ta.has-hover ? #1e2028d9 : #0e0f14b3;
+        border-width: 1px;
+        border-color: #ffffff24;
+        Icon { x: 11px; y: 11px; d: Icons.panel-open; tint: #ffffffd9; }
+        open-ta := TouchArea { clicked => { root.panel-open = true; } }
+    }
     Rectangle {
         x: root.panel-open ? 28px : -root.panel-w - 40px;
         animate x { duration: 320ms; easing: ease-out; }
@@ -442,9 +447,23 @@ export component AppWindow inherits Window {
         TouchArea { } // swallow clicks on the panel background
 
         Text { x: 18px; y: 16px; text: root.th ? "เพลย์ลิสต์ / คิว" : "Playlists / Queue"; color: #ffffff; font-size: 15px; font-weight: 700; }
-        Text { x: 18px; y: 38px; text: root.th ? "ซ่อนเมื่อเมาส์ออกจากแถบ" : "Hides when the pointer leaves"; color: #ffffff80; font-size: 10.5px; }
+        Text {
+            x: 18px;
+            y: 38px;
+            text: root.queue.length == 0 ? (root.th ? "คิวว่าง" : "Queue is empty") : (root.th ? "มี " + root.queue.length + " เพลงในคิว" : root.queue.length + " songs in the queue");
+            color: #ffffff80;
+            font-size: 10.5px;
+        }
+        IconBtn {
+            x: parent.width - 12px - self.width;
+            y: 13px;
+            size: 32px;
+            icon: 18px;
+            d: Icons.panel-close;
+            clicked => { root.panel-open = false; }
+        }
         Rectangle {
-            x: parent.width - 14px - self.width;
+            x: parent.width - 12px - 32px - 6px - self.width;
             y: 14px;
             width: shl.preferred-width + 40px;
             height: 30px;

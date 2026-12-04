@@ -15,11 +15,13 @@ pub struct Store {
     pub liked: Vec<String>,
     pub playlists: Vec<Playlist>,
     pub bg_path: Option<String>,
+    /// Playlists / queue panel shown (toggled with its buttons).
+    pub panel_open: bool,
 }
 
 impl Default for Store {
     fn default() -> Self {
-        Store { queue: vec![], index: 0, volume: 0.8, repeat: 1, liked: vec![], playlists: vec![], bg_path: None }
+        Store { queue: vec![], index: 0, volume: 0.8, repeat: 1, liked: vec![], playlists: vec![], bg_path: None, panel_open: true }
     }
 }
 

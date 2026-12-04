@@ -91,8 +91,7 @@ pub fn trending() -> Result<Vec<Track>, String> {
 #[derive(Clone)]
 pub struct Cover {
     pub thumb: SharedPixelBuffer<Rgba8Pixel>, // 64px, list rows
-    pub art: SharedPixelBuffer<Rgba8Pixel>,   // 200px, slider
-    pub bg: SharedPixelBuffer<Rgba8Pixel>,    // 24px, scaled up = blurred backdrop
+    pub art: SharedPixelBuffer<Rgba8Pixel>,   // 200px, slider (and the blurred backdrop's source)
 }
 
 fn to_buf(img: &image::DynamicImage) -> SharedPixelBuffer<Rgba8Pixel> {
@@ -106,7 +105,6 @@ pub fn make_cover(bytes: &[u8]) -> Option<Cover> {
     Some(Cover {
         thumb: to_buf(&square(64, image::imageops::FilterType::Triangle)),
         art: to_buf(&square(200, image::imageops::FilterType::Triangle)),
-        bg: to_buf(&square(24, image::imageops::FilterType::Triangle)),
     })
 }
 

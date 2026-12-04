@@ -638,6 +638,7 @@ fn main() {
     ui.set_results(ModelRc::from(r_model.clone()));
     ui.set_playlists(ModelRc::from(p_model.clone()));
     ui.set_th(th);
+    ui.set_panel_open(st.panel_open);
 
     // Tray icon + menu.
     let t = |th_s: &'static str, en: &'static str| if th { th_s } else { en };
@@ -757,6 +758,14 @@ fn main() {
     });
     ui.on_trending(|| with_app(|a| a.fetch(net::trending)));
     ui.on_open_mixer(open_mixer);
+    ui.on_panel_toggled(|open| {
+        with_app(|a| {
+            if a.st.panel_open != open {
+                a.st.panel_open = open;
+                a.save();
+            }
+        })
+    });
     ui.on_cycle_repeat(|| {
         with_app(|a| {
             a.st.repeat = (a.st.repeat + 1) % 3;
