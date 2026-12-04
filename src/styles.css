@@ -3651,6 +3651,18 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   flex: 1;
   accent-color: var(--accent);
 }
+.crop-zoom small {
+  min-width: 36px;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.6);
+}
+.crop-size {
+  margin: 0;
+  max-width: 520px;
+  font-size: 12px;
+  color: #fbbf24;
+  text-align: center;
+}
 .crop .modal-actions {
   align-self: stretch;
 }
