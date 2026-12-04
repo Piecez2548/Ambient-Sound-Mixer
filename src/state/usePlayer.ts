@@ -90,6 +90,22 @@ export function usePlayer() {
   );
   const nextRef = useRef(next);
   nextRef.current = next;
+  // When a song ends: start it again (repeat one; the index doesn't change, so nothing would
+  // reload it) or go on to the next one.
+  const repeatRef = useRef(repeat);
+  repeatRef.current = repeat;
+  const songEnded = useCallback(() => {
+    if (repeatRef.current !== 'one') return nextRef.current(true);
+    if (videoLoaded.current) {
+      void getPlayer().then((p) => {
+        p.seekTo(0, true);
+        p.playVideo();
+      });
+    } else if (audio.current) {
+      audio.current.currentTime = 0;
+      void audio.current.play().catch(() => setPlaying(false));
+    }
+  }, []);
 
   const isVideo = Boolean(current?.videoId);
   const prev = useCallback(() => {
@@ -131,7 +147,7 @@ export function usePlayer() {
       onState: (s) => {
         // Events from a video we already left (stopVideo while switching to an audio song) don't count.
         if (!videoLoaded.current) return;
-        if (s === YT_ENDED) nextRef.current(true);
+        if (s === YT_ENDED) songEnded();
         else if (s === YT_PLAYING) setPlaying(true);
         else if (s === YT_PAUSED) setPlaying(false);
       },
@@ -215,25 +231,31 @@ export function usePlayer() {
     if (videoLoaded.current) void getPlayer().then((p) => p.setVolume(level));
   }, [level]);
 
-  // Progress: <audio> reports it; the YouTube player is asked twice a second.
+  // Progress: <audio> reports it; the YouTube player is asked twice a second. The same check
+  // moves on when a video has ended: while the window is hidden (in the tray, behind a game),
+  // YouTube's "ended" event can go missing and the song would sit at its last second.
+  const videoId = current?.videoId;
   useEffect(() => {
     if (!isVideo || !playing) return;
+    let endedTicks = 0;
     const id = window.setInterval(() => {
       void getPlayer().then((p) => {
         setTime(p.getCurrentTime() || 0);
         const d = p.getDuration();
         if (d) setDuration(d);
+        endedTicks = p.getPlayerState() === YT_ENDED ? endedTicks + 1 : 0;
+        if (endedTicks === 3) songEnded();
       });
     }, 500);
     return () => window.clearInterval(id);
-  }, [isVideo, playing]);
+  }, [isVideo, playing, videoId, songEnded]);
 
   useEffect(() => {
     const a = audio.current;
     if (!a) return;
     const onTime = () => setTime(a.currentTime);
     const onMeta = () => setDuration(Number.isFinite(a.duration) ? a.duration : 0);
-    const onEnd = () => nextRef.current(true);
+    const onEnd = () => songEnded();
     const onErr = () => a.getAttribute('src') && nextRef.current(true); // skip tracks that fail to load
     a.addEventListener('timeupdate', onTime);
     a.addEventListener('loadedmetadata', onMeta);
