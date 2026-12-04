@@ -3348,13 +3348,6 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: rp-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-@keyframes rp-in {
-  from {
-    opacity: 0;
-    transform: translateX(30px);
-  }
 }
 .right-panel header {
   display: flex;
@@ -3554,8 +3547,149 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   left: auto;
   right: 20px;
 }
-.player-view.view-now:not(.rpanel-open) .panel-open-btn.right {
-  top: 64px;
+/* On wider screens the panels open from the edges (below); the button is for phones. */
+.phone-only {
+  display: none !important;
+}
+
+/* ---------- Side panels: open from the screen's edges ----------
+   A thin bar on each edge shows a panel is there; the mouse reaching it opens the panel over the
+   page ("peek"), and it closes a moment after the mouse leaves. Pinned, it stays and the page
+   makes room for it. */
+.peek-zone {
+  display: contents;
+}
+.edge-handle {
+  position: absolute;
+  top: 50px;
+  bottom: 24px;
+  width: 16px;
+  z-index: 44;
+  cursor: pointer;
+}
+.edge-handle.left {
+  left: 0;
+}
+.edge-handle.right {
+  right: 0;
+}
+.edge-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 72px;
+  margin-top: -36px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.12);
+  transition: height 0.25s, margin 0.25s, background 0.25s, box-shadow 0.25s;
+}
+.edge-handle.left::after {
+  left: 5px;
+}
+.edge-handle.right::after {
+  right: 5px;
+}
+.edge-handle:hover::after {
+  height: 120px;
+  margin-top: -60px;
+  background: var(--accent-2);
+  box-shadow: 0 0 18px rgba(167, 139, 250, 0.6);
+}
+/* Covers the gap between the screen edge and a peeking panel, so moving the mouse across it
+   doesn't count as leaving. */
+.edge-bridge {
+  position: absolute;
+  top: 50px;
+  bottom: 24px;
+  width: 40px;
+  z-index: 46;
+}
+.edge-bridge.left {
+  left: 0;
+}
+.edge-bridge.right {
+  right: 0;
+}
+/* Peeking: floats over the page (and the video), a little more solid, with a deeper shadow. */
+.queue-panel.peek,
+.right-panel.peek {
+  z-index: 47;
+  background: rgba(14, 15, 20, 0.82);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+/* Opening: slides in from its edge, settling with a slight scale; closing: slides back out. */
+.queue-panel {
+  animation: panel-in-left 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: left center;
+}
+.right-panel {
+  animation: panel-in-right 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: right center;
+}
+.queue-panel.leaving {
+  animation: panel-out-left 0.2s ease-in forwards;
+}
+.right-panel.leaving {
+  animation: panel-out-right 0.2s ease-in forwards;
+}
+@keyframes panel-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.97);
+    filter: blur(2px);
+  }
+}
+@keyframes panel-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(0.97);
+    filter: blur(2px);
+  }
+}
+@keyframes panel-out-left {
+  to {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.98);
+  }
+}
+@keyframes panel-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(24px) scale(0.98);
+  }
+}
+/* The rows inside follow a beat behind, so the panel doesn't arrive as one block. */
+.queue-panel .lib-row,
+.right-panel .rp-body section {
+  animation: panel-row-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.queue-panel .lib-row:nth-child(2),
+.right-panel .rp-body section:nth-child(2) {
+  animation-delay: 0.03s;
+}
+.queue-panel .lib-row:nth-child(3),
+.right-panel .rp-body section:nth-child(3) {
+  animation-delay: 0.06s;
+}
+.queue-panel .lib-row:nth-child(n + 4),
+.right-panel .rp-body section:nth-child(n + 4) {
+  animation-delay: 0.09s;
+}
+@keyframes panel-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .queue-panel,
+  .right-panel,
+  .queue-panel .lib-row,
+  .right-panel .rp-body section {
+    animation: none !important;
+  }
 }
 
 /* Music video: as large as fits, the song and lyrics below it. */
@@ -4084,6 +4218,13 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   }
   .player-view.rpanel-open .stage {
     right: 0;
+  }
+  .edge-handle,
+  .edge-bridge {
+    display: none;
+  }
+  .panel-open-btn.right.phone-only {
+    display: grid !important;
   }
   .panel-open-btn.right {
     display: grid;

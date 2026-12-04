@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Captions, Clapperboard, GalleryHorizontal, Minimize, PanelRightClose, PanelRightOpen, Trash2, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
+  Captions, Clapperboard, GalleryHorizontal, Minimize, PanelRightClose, PanelRightOpen, Trash2, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Pin, Pause, Play, Repeat, Repeat1, Search, Shuffle,
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
@@ -53,6 +53,49 @@ function Toggle({ on, onChange, icon: Icon, label, note }: { on: boolean; onChan
   );
 }
 
+/**
+ * A side panel that opens while the mouse is at the screen's edge (or over the panel) and closes
+ * shortly after it leaves; `leaving` is the brief slide-out before it's gone.
+ */
+function usePeek() {
+  const [peek, setPeek] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const clear = () => window.clearTimeout(timer.current);
+  /** The mouse reached the edge: open after a moment (just passing by doesn't count). */
+  const open = () => {
+    clear();
+    timer.current = window.setTimeout(() => {
+      setLeaving(false);
+      setPeek(true);
+    }, 90);
+  };
+  /** The mouse is (back) over the panel: stay. */
+  const stay = () => {
+    clear();
+    setLeaving(false);
+  };
+  /** The mouse left: close after a short grace period, with the slide-out. */
+  const close = () => {
+    clear();
+    timer.current = window.setTimeout(() => {
+      setLeaving(true);
+      timer.current = window.setTimeout(() => {
+        setPeek(false);
+        setLeaving(false);
+      }, 200);
+    }, 380);
+  };
+  /** Gone at once (the panel was pinned or closed by hand). */
+  const reset = () => {
+    clear();
+    setPeek(false);
+    setLeaving(false);
+  };
+  useEffect(() => clear, []);
+  return { peek, leaving, open, stay, close, reset };
+}
+
 const PHONE = '(max-width: 700px)';
 function useMedia(query: string) {
   const [on, setOn] = useState(() => matchMedia(query).matches);
@@ -74,6 +117,7 @@ export function PlayerView({ player }: { player: Player }) {
   const isPhone = useMedia(PHONE);
   const [panel, setPanelState] = useState(() => !matchMedia(PHONE).matches && readLS('asm:player:panel') !== 'closed');
   const setPanel = (open: boolean) => {
+    leftPeek.reset();
     setPanelState(open);
     if (!isPhone) writeLS('asm:player:panel', open ? 'open' : 'closed');
   };
@@ -126,6 +170,7 @@ export function PlayerView({ player }: { player: Player }) {
   // The Customize panel on the right; remembered like Your Library (not on phones, where it's a screen).
   const [menu, setMenuState] = useState(() => !matchMedia(PHONE).matches && readLS('asm:player:rpanel') === 'open');
   const setMenu = (open: boolean | ((o: boolean) => boolean)) => {
+    rightPeek.reset();
     setMenuState((o) => {
       const next = typeof open === 'function' ? open(o) : open;
       if (!matchMedia(PHONE).matches) writeLS('asm:player:rpanel', next ? 'open' : 'closed');
@@ -142,6 +187,8 @@ export function PlayerView({ player }: { player: Player }) {
   const [keysHelp, setKeysHelp] = useState(false);
 
   const gearRef = useRef<HTMLButtonElement>(null);
+  const leftPeek = usePeek();
+  const rightPeek = usePeek();
 
   // Sleep timer: minutes left, refreshed while it runs.
   const [now, setNow] = useState(Date.now());
@@ -300,12 +347,34 @@ export function PlayerView({ player }: { player: Player }) {
         </button>
       </nav>
 
-      {panel ? (
-        <LibraryPanel player={player} library={library} view={view} open={open} onClose={() => setPanel(false)} onImport={() => setSpotify(true)} />
+      {/* Your Library: pinned open (pushes the page aside), or peeking while the mouse is at the
+          left edge (floats over the page). The thin bar on the edge shows it's there. */}
+      {panel || leftPeek.peek ? (
+        <div className="peek-zone" onMouseEnter={leftPeek.stay} onMouseLeave={() => !panel && leftPeek.close()}>
+          {!panel && <div className="edge-bridge left" />}
+          <LibraryPanel
+            player={player}
+            library={library}
+            view={view}
+            open={open}
+            pinned={panel}
+            peeking={!panel}
+            leaving={!panel && leftPeek.leaving}
+            onPin={() => (leftPeek.reset(), setPanel(true))}
+            onClose={() => (leftPeek.reset(), setPanel(false))}
+            onImport={() => setSpotify(true)}
+          />
+        </div>
       ) : (
-        <button className="panel-open-btn" onClick={() => setPanel(true)} title={x.showPanel} aria-label={x.showPanel}>
-          <PanelLeftOpen size={18} />
-        </button>
+        <div
+          className="edge-handle left"
+          onMouseEnter={leftPeek.open}
+          onMouseLeave={leftPeek.close}
+          onClick={() => setPanel(true)}
+          title={x.showPanel}
+          role="button"
+          aria-label={x.showPanel}
+        />
       )}
 
 
@@ -369,7 +438,7 @@ export function PlayerView({ player }: { player: Player }) {
                     key={track.id}
                     className={`slide ${o === 0 ? 'now' : 'side'}`}
                     style={{ ['--o' as string]: o, ['--a' as string]: Math.abs(o), ['--s' as string]: Math.sign(o) }}
-                    onClick={() => (o === 0 ? undefined : player.setIndex(index + o))}
+                    onClick={() => (o === 0 ? undefined : (player.setIndex(index + o), player.setPlaying(true)))}
                     role={o === 0 ? undefined : 'button'}
                     aria-label={track.title}
                   >
@@ -408,13 +477,24 @@ export function PlayerView({ player }: { player: Player }) {
       <input ref={fileRef} type="file" accept="audio/*" multiple hidden onChange={addFiles} />
 
       {/* Customize: a panel that slides in from the right, like Your Library on the left. */}
-      {menu ? (
-        <aside className="side-panel right-panel" aria-label={x.customize}>
+      {menu || rightPeek.peek ? (
+        <div className="peek-zone" onMouseEnter={rightPeek.stay} onMouseLeave={() => !menu && rightPeek.close()}>
+        {!menu && <div className="edge-bridge right" />}
+        <aside
+          className={`side-panel right-panel ${menu ? '' : 'peek'} ${!menu && rightPeek.leaving ? 'leaving' : ''}`}
+          aria-label={x.customize}
+        >
           <header>
             <h2>{x.customize}</h2>
-            <button className="icon-btn" onClick={() => setMenu(false)} title={x.hideCustomize} aria-label={x.hideCustomize}>
-              <PanelRightClose size={17} />
-            </button>
+            {menu ? (
+              <button className="icon-btn" onClick={() => setMenu(false)} title={x.hideCustomize} aria-label={x.hideCustomize}>
+                <PanelRightClose size={17} />
+              </button>
+            ) : (
+              <button className="icon-btn" onClick={() => (rightPeek.reset(), setMenu(true))} title={x.pinPanel} aria-label={x.pinPanel}>
+                <Pin size={16} />
+              </button>
+            )}
           </header>
           <div className="rp-body">
             <section>
@@ -517,10 +597,23 @@ export function PlayerView({ player }: { player: Player }) {
             </section>
           </div>
         </aside>
+        </div>
       ) : (
-        <button className="panel-open-btn right" onClick={() => setMenu(true)} title={x.customize} aria-label={x.customize}>
-          <PanelRightOpen size={18} />
-        </button>
+        <>
+          <div
+            className="edge-handle right"
+            onMouseEnter={rightPeek.open}
+            onMouseLeave={rightPeek.close}
+            onClick={() => setMenu(true)}
+            title={x.customize}
+            role="button"
+            aria-label={x.customize}
+          />
+          {/* Phones have no mouse: a button instead. */}
+          <button className="panel-open-btn right phone-only" onClick={() => setMenu(true)} title={x.customize} aria-label={x.customize}>
+            <PanelRightOpen size={18} />
+          </button>
+        </>
       )}
 
       <div className="bg-pick">

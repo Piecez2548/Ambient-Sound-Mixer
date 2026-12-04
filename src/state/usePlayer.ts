@@ -102,6 +102,7 @@ export function usePlayer() {
   const next = useCallback(
     (auto = false) => {
       setIndex((i) => nextIndex(i, queue.length, repeat, auto));
+      if (!auto) setPlaying(true); // pressing Next plays, even from pause (as in Spotify)
     },
     [queue.length, repeat],
   );
@@ -168,6 +169,7 @@ export function usePlayer() {
       else if (audio.current) audio.current.currentTime = 0;
       setTime(0);
     } else setIndex((i) => (i > 0 ? i - 1 : Math.max(queue.length - 1, 0)));
+    setPlaying(true); // like Next: pressing it plays
   }, [queue.length, time, isVideo]);
 
   // ---------- Windows volume (desktop app) or the page's own volume (web) ----------

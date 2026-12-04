@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, MoreHorizontal, PanelLeftClose, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import { Download, MoreHorizontal, PanelLeftClose, Pencil, Pin, Play, Plus, Trash2, X } from 'lucide-react';
 import type { Lyrics } from '../../lib/lyrics';
 import { useLyricOffset, useLyrics } from './LiveLyrics';
 import { lookupTrack, MusicError, parsePlaylistCsv, parseSongList, spotifyImport, youtubePlaylist } from '../../lib/music';
@@ -19,14 +19,27 @@ export function VideoSlot({ className = '' }: { className?: string }) {
 
 // ---------- left: Your Library + queue ----------
 export function LibraryPanel({
-  player, library, view, open, onClose, onImport,
-}: { player: Player; library: Library; view: View; open: (v: View) => void; onClose: () => void; onImport: () => void }) {
+  player, library, view, open, onClose, onImport, pinned = true, peeking = false, leaving = false, onPin,
+}: {
+  player: Player;
+  library: Library;
+  view: View;
+  open: (v: View) => void;
+  onClose: () => void;
+  onImport: () => void;
+  /** Pinned open (pushes the page aside) or peeking (floats over it while the mouse is there). */
+  pinned?: boolean;
+  peeking?: boolean;
+  /** Sliding out. */
+  leaving?: boolean;
+  onPin?: () => void;
+}) {
   const x = useText();
   const [tab, setTab] = useState<'lists' | 'queue'>('lists');
   const { queue, index } = player;
   const selected = view.kind === 'playlist' ? view.id : '';
   return (
-    <aside className="queue-panel">
+    <aside className={`queue-panel ${peeking ? 'peek' : ''} ${leaving ? 'leaving' : ''}`}>
       <header>
         <div>
           <h2>{x.library}</h2>
@@ -51,9 +64,15 @@ export function LibraryPanel({
           <button className="icon-btn" title={x.importSpotify} aria-label={x.importSpotify} onClick={onImport}>
             <Download size={17} />
           </button>
-          <button className="icon-btn" onClick={onClose} title={x.hidePanel} aria-label={x.hidePanel}>
-            <PanelLeftClose size={17} />
-          </button>
+          {pinned || !onPin ? (
+            <button className="icon-btn" onClick={onClose} title={x.hidePanel} aria-label={x.hidePanel}>
+              <PanelLeftClose size={17} />
+            </button>
+          ) : (
+            <button className="icon-btn" onClick={onPin} title={x.pinPanel} aria-label={x.pinPanel}>
+              <Pin size={16} />
+            </button>
+          )}
         </div>
       </header>
       <nav className="pills">
@@ -163,7 +182,7 @@ export function LibraryPanel({
       )}
 
       {/* Away from the Now Playing view, a YouTube song's video sits here (Spotify's sidebar card). */}
-      {player.current?.videoId && view.kind !== 'now' && (
+      {player.current?.videoId && view.kind !== 'now' && !peeking && (
         <div className="panel-video">
           <VideoSlot className="panel-video-slot" />
         </div>
