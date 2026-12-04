@@ -1,0 +1,271 @@
+import { useEffect, useRef, useState } from 'react';
+import { Download, PanelLeftClose, Plus, Trash2, X } from 'lucide-react';
+import { findLyrics, type Lyrics } from '../../lib/lyrics';
+import { lookupTrack, MusicError, spotifyImport } from '../../lib/music';
+import { registerSlot } from '../../lib/videoHost';
+import type { Player, Track } from '../../state/usePlayer';
+import type { Library } from '../../state/useLibrary';
+import { Cover, LikedArt, Mosaic, SongRow, useText } from './common';
+import type { View } from './pages';
+import { Modal } from '../Modal';
+
+/** Where the YouTube video appears (lib/videoHost lays the player over this box). */
+export function VideoSlot({ className = '' }: { className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => (ref.current ? registerSlot(ref.current) : undefined), []);
+  return <div ref={ref} className={`video-slot ${className}`} />;
+}
+
+// ---------- left: Your Library + queue ----------
+export function LibraryPanel({
+  player, library, view, open, onClose, onImport,
+}: { player: Player; library: Library; view: View; open: (v: View) => void; onClose: () => void; onImport: () => void }) {
+  const x = useText();
+  const [tab, setTab] = useState<'lists' | 'queue'>('lists');
+  const { queue, index } = player;
+  const selected = view.kind === 'playlist' ? view.id : '';
+  return (
+    <aside className="queue-panel">
+      <header>
+        <div>
+          <h2>{x.library}</h2>
+          <p>
+            {tab === 'queue'
+              ? `${x.queue} · ${x.songsCount.replace('{n}', String(queue.length))}`
+              : `${x.playlists} · ${library.playlists.length + 1}`}
+          </p>
+        </div>
+        <div className="panel-head-actions">
+          <button
+            className="icon-btn"
+            title={x.create}
+            aria-label={x.create}
+            onClick={() => {
+              const name = window.prompt(x.playlistName, `${x.playlist} ${library.playlists.length + 1}`);
+              if (name) open({ kind: 'playlist', id: library.create(name).id });
+            }}
+          >
+            <Plus size={18} />
+          </button>
+          <button className="icon-btn" title={x.importSpotify} aria-label={x.importSpotify} onClick={onImport}>
+            <Download size={17} />
+          </button>
+          <button className="icon-btn" onClick={onClose} title={x.hidePanel} aria-label={x.hidePanel}>
+            <PanelLeftClose size={17} />
+          </button>
+        </div>
+      </header>
+      <nav className="pills">
+        <button className={tab === 'lists' ? 'active' : ''} onClick={() => setTab('lists')}>
+          {x.playlists}
+        </button>
+        <button className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}>
+          {x.queue}
+        </button>
+      </nav>
+
+      {tab === 'lists' && (
+        <div className="track-list">
+          <button className={`lib-item ${selected === 'liked' ? 'active' : ''}`} onClick={() => open({ kind: 'playlist', id: 'liked' })}>
+            <LikedArt className="thumb" />
+            <span className="track-text">
+              <b>{x.liked}</b>
+              <small>
+                {x.playlist} · {x.songsCount.replace('{n}', String(player.likedTracks.length))}
+              </small>
+            </span>
+          </button>
+          {library.playlists.map((p) => (
+            <button key={p.id} className={`lib-item ${selected === p.id ? 'active' : ''}`} onClick={() => open({ kind: 'playlist', id: p.id })}>
+              <Mosaic tracks={p.tracks} cover={p.cover} className="thumb" />
+              <span className="track-text">
+                <b>{p.name}</b>
+                <small>
+                  {p.source === 'spotify' ? 'Spotify' : x.playlist} · {x.songsCount.replace('{n}', String(p.tracks.length))}
+                </small>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === 'queue' && (
+        <>
+          <div className="queue-tools">
+            <button className="btn-small" onClick={player.cycleRepeat}>
+              {player.repeat === 'one' ? x.repeatOne : player.repeat === 'all' ? x.repeatAll : x.repeatOff}
+            </button>
+            <span className="grow" />
+            <button
+              className="btn-small"
+              disabled={!queue.length}
+              onClick={() => {
+                const name = window.prompt(x.playlistName, `${x.playlist} ${library.playlists.length + 1}`);
+                if (name) library.create(name, queue.filter((t) => !t.url.startsWith('blob:')));
+              }}
+            >
+              {x.saveQueue}
+            </button>
+            <button className="btn-small" onClick={player.clear} disabled={!queue.length}>
+              <Trash2 size={12} /> {x.clear}
+            </button>
+          </div>
+          <div className="track-list">
+            {queue.length === 0 && <p className="hint pad">{x.queueEmpty}</p>}
+            {queue.map((t, i) => (
+              <SongRow
+                key={t.id}
+                track={t}
+                player={player}
+                library={library}
+                active={i === index}
+                playing={player.playing}
+                showSource={false}
+                onPlay={() => (player.setIndex(i), player.setPlaying(true))}
+                onRemove={() => player.removeFromQueue(i)}
+                removeLabel={x.removeFromQueue}
+                drag={{ index: i, onMove: player.moveInQueue }}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* Away from the Now Playing view, a YouTube song's video sits here (Spotify's sidebar card). */}
+      {player.current?.videoId && view.kind !== 'now' && (
+        <div className="panel-video">
+          <VideoSlot className="panel-video-slot" />
+        </div>
+      )}
+    </aside>
+  );
+}
+
+// ---------- Spotify import ----------
+export function SpotifyDialog({ library, onDone, onClose }: { library: Library; onDone: (id: string) => void; onClose: () => void }) {
+  const x = useText();
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async () => {
+    if (!link.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const list = await spotifyImport(link);
+      const listId = `${Date.now().toString(36)}`;
+      const tracks = list.tracks.map((t, i) => lookupTrack(t, i, listId));
+      const p = library.create(list.name, tracks, { cover: list.cover, owner: list.owner, source: 'spotify' });
+      onDone(p.id);
+    } catch (e) {
+      setError(e instanceof MusicError && e.reason === 'spotifyNotConfigured' ? x.spotifyNotSetUp : e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={x.spotifyTitle} onClose={onClose}>
+      <form
+        className="spotify-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <label>
+          {x.spotifyLabel}
+          <input autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://open.spotify.com/playlist/…" />
+        </label>
+        <p className="hint fine">{x.spotifyHelp}</p>
+        {error && <p className="hint warn">{error}</p>}
+        <div className="modal-actions">
+          <button type="button" className="btn-small" onClick={onClose}>
+            {x.cancel}
+          </button>
+          <button type="submit" className="btn-primary" disabled={busy || !link.trim()}>
+            {busy ? x.importing : x.import}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// ---------- full Now Playing: video/cover, lyrics, up next ----------
+export function NowPlayingOverlay({ player, library, onClose }: { player: Player; library: Library; onClose: () => void }) {
+  const x = useText();
+  const t = player.current;
+  const [lyrics, setLyrics] = useState<Lyrics | null | 'loading'>('loading');
+  useEffect(() => {
+    if (!t || t.query) return;
+    let live = true;
+    setLyrics('loading');
+    findLyrics(t.title, t.artist, t.duration).then((l) => live && setLyrics(l));
+    return () => {
+      live = false;
+    };
+  }, [t?.id, t?.query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The synced line being sung, kept in view.
+  const lineRefs = useRef<(HTMLParagraphElement | null)[]>([]);
+  const synced = lyrics && lyrics !== 'loading' ? lyrics.synced : null;
+  let active = -1;
+  if (synced) for (let i = 0; i < synced.length && synced[i].at <= player.time + 0.3; i++) active = i;
+  useEffect(() => {
+    if (active >= 0) lineRefs.current[active]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [active]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const upNext: Track[] = player.queue.slice(player.index + 1, player.index + 11);
+  return (
+    <div className="np-overlay">
+      <button className="icon-btn np-close" onClick={onClose} aria-label={x.close} title={x.close}>
+        <X size={20} />
+      </button>
+      <div className="np-left">
+        {t?.videoId ? <VideoSlot className="np-video" /> : <Cover track={t ?? undefined} className="np-cover" />}
+        <h2>{t?.title ?? x.nothing}</h2>
+        <p>{t?.artist}</p>
+        {player.resolving && <p className="hint">{x.finding}</p>}
+      </div>
+      <div className="np-lyrics">
+        <h3>{x.lyrics}</h3>
+        {lyrics === 'loading' && <p className="hint">{x.lyricsLoading}</p>}
+        {lyrics === null && <p className="hint">{x.noLyrics}</p>}
+        {synced &&
+          synced.map((l, i) => (
+            <p
+              key={i}
+              ref={(el) => {
+                lineRefs.current[i] = el;
+              }}
+              className={i === active ? 'on' : i < active ? 'past' : ''}
+              onClick={() => player.seek(l.at)}
+            >
+              {l.text || '♪'}
+            </p>
+          ))}
+        {lyrics && lyrics !== 'loading' && !synced && lyrics.plain && <pre>{lyrics.plain}</pre>}
+        {lyrics && lyrics !== 'loading' && <small className="hint fine">{x.lyricsSource}</small>}
+      </div>
+      <div className="np-next">
+        <h3>{x.nextUp}</h3>
+        {upNext.map((s, i) => (
+          <SongRow
+            key={s.id}
+            track={s}
+            player={player}
+            library={library}
+            showSource={false}
+            onPlay={() => (player.setIndex(player.index + 1 + i), player.setPlaying(true))}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,277 @@
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { Check, GripVertical, Heart, ListEnd, ListPlus, ListStart, MoreHorizontal, Music, Plus, Trash2 } from 'lucide-react';
+import { useI18n } from '../../i18n';
+import type { Player, Track } from '../../state/usePlayer';
+import type { Library } from '../../state/useLibrary';
+
+// ---------- text ----------
+const EN = {
+  now: 'Now playing', home: 'Home', search: 'Search', library: 'Your Library', queue: 'Queue', playlists: 'Playlists',
+  liked: 'Liked Songs', likedEmpty: 'Songs you like appear here. Tap the heart on any song.', recent: 'Recently played',
+  chart: 'Popular in Thailand', chartNote: 'Top music videos on YouTube in Thailand', audiusTrending: 'Trending on Audius',
+  yourPlaylists: 'Your playlists', greeting: ['Good morning', 'Good afternoon', 'Good evening'],
+  searchPlaceholder: 'What do you want to listen to?', all: 'All', youtube: 'YouTube', audius: 'Audius',
+  searchHint: 'Press Enter to search YouTube and Audius.', searchQuota: 'Each new YouTube search uses part of a small daily allowance shared by everyone, so search runs when you press Enter.',
+  topResult: 'Top result', songs: 'Songs', noResults: 'Nothing found for “{q}”.', searching: 'Searching…',
+  ytError: 'YouTube: {e}', audiusError: 'Audius isn’t reachable right now.',
+  playNext: 'Play next', addQueue: 'Add to queue', addPlaylist: 'Add to playlist', newPlaylist: 'New playlist', like: 'Add to Liked Songs',
+  unlike: 'Remove from Liked Songs', removeFromPlaylist: 'Remove from this playlist', removeFromQueue: 'Remove from queue',
+  play: 'Play', shuffle: 'Shuffle', pause: 'Pause', rename: 'Rename', delete: 'Delete playlist', deleteConfirm: 'Delete “{n}”?',
+  playlistName: 'Playlist name', songsCount: '{n} songs', playlist: 'Playlist', fromSpotify: 'Imported from Spotify',
+  create: 'Create playlist', importSpotify: 'Import from Spotify', addFiles: 'Add music files', clear: 'Clear', saveQueue: 'Save as playlist',
+  queueEmpty: 'The queue is empty. Play something from Home or Search.', nextUp: 'Next up',
+  spotifyTitle: 'Import a Spotify playlist', spotifyLabel: 'Spotify playlist or album link',
+  spotifyHelp: 'In Spotify: … → Share → Copy link. Your own and other people’s public playlists work; playlists made by Spotify itself (Today’s Top Hits, Daily Mix…) can’t be read by apps. Each song is matched to its YouTube video when it plays.',
+  importing: 'Importing…', import: 'Import', cancel: 'Cancel', spotifyNotSetUp: 'Spotify import isn’t switched on yet: the site owner needs to add a Spotify app’s keys on the server.',
+  lyrics: 'Lyrics', noLyrics: 'No lyrics found for this song.', lyricsLoading: 'Looking for lyrics…', lyricsSource: 'Lyrics: LRCLIB',
+  close: 'Close', nowPlayingView: 'Now Playing view', finding: 'Finding this song on YouTube…', source: 'Source', duration: 'Time', title: 'Title',
+  ytNote: 'YouTube songs play in YouTube’s own player, which may show YouTube’s ads.',
+  bg: 'Background', bgAuto: 'Follow the song', bgPick: 'Choose image', settings: 'Background settings', full: 'Full screen',
+  showPanel: 'Show Your Library', hidePanel: 'Hide Your Library', repeatOne: 'Repeat one', repeatAll: 'Repeat all', repeatOff: 'Repeat off',
+  nothing: 'Nothing playing', loadingStart: 'Loading songs…', localFile: 'Local file', volume: 'Volume',
+};
+type Text = typeof EN;
+const TH: Text = {
+  now: 'กำลังเล่น', home: 'หน้าแรก', search: 'ค้นหา', library: 'คลังของคุณ', queue: 'คิว', playlists: 'เพลย์ลิสต์',
+  liked: 'เพลงที่ถูกใจ', likedEmpty: 'เพลงที่คุณกดหัวใจจะมาอยู่ตรงนี้', recent: 'เล่นล่าสุด',
+  chart: 'ยอดนิยมในไทย', chartNote: 'มิวสิกวิดีโอยอดนิยมบน YouTube ในประเทศไทย', audiusTrending: 'มาแรงบน Audius',
+  yourPlaylists: 'เพลย์ลิสต์ของคุณ', greeting: ['สวัสดีตอนเช้า', 'สวัสดีตอนบ่าย', 'สวัสดีตอนเย็น'],
+  searchPlaceholder: 'อยากฟังเพลงอะไร?', all: 'ทั้งหมด', youtube: 'YouTube', audius: 'Audius',
+  searchHint: 'กด Enter เพื่อค้นใน YouTube และ Audius', searchQuota: 'การค้น YouTube แต่ละครั้งใช้โควตารายวันที่ทุกคนใช้ร่วมกัน จึงค้นเมื่อกด Enter',
+  topResult: 'ผลลัพธ์ยอดนิยม', songs: 'เพลง', noResults: 'ไม่พบ “{q}”', searching: 'กำลังค้นหา…',
+  ytError: 'YouTube: {e}', audiusError: 'ตอนนี้เชื่อมต่อ Audius ไม่ได้',
+  playNext: 'เล่นถัดไป', addQueue: 'เพิ่มในคิว', addPlaylist: 'เพิ่มลงเพลย์ลิสต์', newPlaylist: 'เพลย์ลิสต์ใหม่', like: 'เพิ่มในเพลงที่ถูกใจ',
+  unlike: 'เอาออกจากเพลงที่ถูกใจ', removeFromPlaylist: 'เอาออกจากเพลย์ลิสต์นี้', removeFromQueue: 'เอาออกจากคิว',
+  play: 'เล่น', shuffle: 'สุ่ม', pause: 'หยุดชั่วคราว', rename: 'เปลี่ยนชื่อ', delete: 'ลบเพลย์ลิสต์', deleteConfirm: 'ลบ “{n}” ไหม?',
+  playlistName: 'ชื่อเพลย์ลิสต์', songsCount: '{n} เพลง', playlist: 'เพลย์ลิสต์', fromSpotify: 'นำเข้าจาก Spotify',
+  create: 'สร้างเพลย์ลิสต์', importSpotify: 'นำเข้าจาก Spotify', addFiles: 'เพิ่มไฟล์เพลง', clear: 'ล้าง', saveQueue: 'บันทึกเป็นเพลย์ลิสต์',
+  queueEmpty: 'คิวว่าง เลือกเพลงจากหน้าแรกหรือค้นหาได้เลย', nextUp: 'ถัดไป',
+  spotifyTitle: 'นำเข้าเพลย์ลิสต์ Spotify', spotifyLabel: 'ลิงก์เพลย์ลิสต์หรืออัลบั้ม Spotify',
+  spotifyHelp: 'ใน Spotify: … → แชร์ → คัดลอกลิงก์ ใช้ได้กับเพลย์ลิสต์ของคุณและของคนอื่นที่เป็นสาธารณะ แต่เพลย์ลิสต์ที่ Spotify ทำเอง (เช่น Today’s Top Hits, Daily Mix) แอปอื่นอ่านไม่ได้ แต่ละเพลงจะถูกจับคู่กับวิดีโอ YouTube ตอนเล่น',
+  importing: 'กำลังนำเข้า…', import: 'นำเข้า', cancel: 'ยกเลิก', spotifyNotSetUp: 'ยังเปิดใช้การนำเข้า Spotify ไม่ได้ เจ้าของเว็บต้องใส่คีย์แอป Spotify บนเซิร์ฟเวอร์ก่อน',
+  lyrics: 'เนื้อเพลง', noLyrics: 'ไม่พบเนื้อเพลงของเพลงนี้', lyricsLoading: 'กำลังหาเนื้อเพลง…', lyricsSource: 'เนื้อเพลงจาก LRCLIB',
+  close: 'ปิด', nowPlayingView: 'หน้ากำลังเล่น', finding: 'กำลังหาเพลงนี้บน YouTube…', source: 'แหล่ง', duration: 'เวลา', title: 'ชื่อเพลง',
+  ytNote: 'เพลงจาก YouTube เล่นผ่านตัวเล่นของ YouTube เอง ซึ่งอาจมีโฆษณาของ YouTube',
+  bg: 'พื้นหลัง', bgAuto: 'ตามเพลง', bgPick: 'เลือกรูป', settings: 'ตั้งค่าพื้นหลัง', full: 'เต็มจอ',
+  showPanel: 'แสดงคลังของคุณ', hidePanel: 'ซ่อนคลังของคุณ', repeatOne: 'เล่นซ้ำเพลงเดียว', repeatAll: 'เล่นซ้ำทั้งหมด', repeatOff: 'ไม่เล่นซ้ำ',
+  nothing: 'ยังไม่มีเพลงที่เล่น', loadingStart: 'กำลังโหลดเพลง…', localFile: 'ไฟล์ในเครื่อง', volume: 'ระดับเสียง',
+};
+export function useText(): Text {
+  const { lang } = useI18n();
+  return lang === 'th' ? TH : EN;
+}
+
+// ---------- small helpers ----------
+export const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const hue = (s: string) => {
+  let h = 0;
+  for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+};
+export const gradient = (t: { title: string; artist: string }) =>
+  `linear-gradient(135deg, hsl(${hue(t.title)} 60% 40%), hsl(${hue(t.artist)} 60% 22%))`;
+
+export function Cover({ track, className = '' }: { track: Track | undefined; className?: string }) {
+  // Some covers are on servers that are down: fall back to a colour cover instead of a broken image.
+  const [broken, setBroken] = useState<string | null>(null);
+  if (!track) return <div className={`cover ${className}`} />;
+  return track.cover && broken !== track.cover ? (
+    <img className={`cover ${className}`} src={track.cover} alt="" decoding="async" loading="lazy" draggable={false} onError={() => setBroken(track.cover)} />
+  ) : (
+    <div className={`cover fallback ${className}`} style={{ background: gradient(track) }}>
+      <Music size={22} />
+    </div>
+  );
+}
+
+/** 2x2 mosaic of the first covers, like Spotify's playlist art. */
+export function Mosaic({ tracks, cover, className = '' }: { tracks: Track[]; cover?: string | null; className?: string }) {
+  if (cover) return <img className={`cover ${className}`} src={cover} alt="" draggable={false} />;
+  const four = tracks.filter((t) => t.cover).slice(0, 4);
+  if (four.length < 4) return <Cover track={tracks[0]} className={className} />;
+  return (
+    <div className={`cover mosaic ${className}`}>
+      {four.map((t) => (
+        <img key={t.id} src={t.cover!} alt="" draggable={false} />
+      ))}
+    </div>
+  );
+}
+
+export function LikedArt({ className = '' }: { className?: string }) {
+  return (
+    <div className={`cover liked-art ${className}`}>
+      <Heart size={22} fill="currentColor" />
+    </div>
+  );
+}
+
+// ---------- the ⋯ menu on every song ----------
+export function SongMenu({
+  track, player, library, onRemove, removeLabel, children,
+}: { track: Track; player: Player; library: Library; onRemove?: () => void; removeLabel?: string; children?: ReactNode }) {
+  const x = useText();
+  const [open, setOpen] = useState(false);
+  const [sub, setSub] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) {
+        setOpen(false);
+        setSub(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  const liked = player.liked.includes(track.id);
+  const done = () => {
+    setOpen(false);
+    setSub(false);
+  };
+  return (
+    <div className="song-menu" ref={ref}>
+      <button className="icon-btn" aria-label="More" aria-expanded={open} onClick={(e) => (e.stopPropagation(), setOpen((o) => !o))}>
+        <MoreHorizontal size={17} />
+      </button>
+      {open && (
+        <div className="menu-pop" role="menu" onClick={(e) => e.stopPropagation()}>
+          <button role="menuitem" onClick={() => (player.playNext(track), done())}>
+            <ListStart size={15} /> {x.playNext}
+          </button>
+          <button role="menuitem" onClick={() => (player.addToQueue([track]), done())}>
+            <ListEnd size={15} /> {x.addQueue}
+          </button>
+          <button role="menuitem" onClick={() => setSub((s) => !s)} aria-expanded={sub}>
+            <ListPlus size={15} /> {x.addPlaylist}
+          </button>
+          {sub && (
+            <div className="menu-sub">
+              <button
+                onClick={() => {
+                  const name = window.prompt(x.playlistName, `${x.playlist} ${library.playlists.length + 1}`);
+                  if (name) library.create(name, [track]);
+                  done();
+                }}
+              >
+                <Plus size={14} /> {x.newPlaylist}
+              </button>
+              {library.playlists.map((p) => {
+                const has = p.tracks.some((t) => t.id === track.id);
+                return (
+                  <button key={p.id} disabled={has} onClick={() => (library.addTracks(p.id, [track]), done())}>
+                    {has ? <Check size={14} /> : <span className="menu-dot" />} {p.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <button role="menuitem" onClick={() => (player.toggleLike(track), done())}>
+            <Heart size={15} fill={liked ? 'currentColor' : 'none'} /> {liked ? x.unlike : x.like}
+          </button>
+          {onRemove && (
+            <button role="menuitem" onClick={() => (onRemove(), done())}>
+              <Trash2 size={15} /> {removeLabel}
+            </button>
+          )}
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- a song row (lists, playlists, search, queue) ----------
+export interface RowDrag {
+  index: number;
+  onMove: (from: number, to: number) => void;
+}
+let dragFrom = -1;
+
+export function SongRow({
+  track, n, active, playing, player, library, onPlay, onRemove, removeLabel, drag, showSource = true,
+}: {
+  track: Track;
+  n?: number;
+  active?: boolean;
+  playing?: boolean;
+  player: Player;
+  library: Library;
+  onPlay: () => void;
+  onRemove?: () => void;
+  removeLabel?: string;
+  drag?: RowDrag;
+  showSource?: boolean;
+}) {
+  const x = useText();
+  const [over, setOver] = useState(false);
+  const liked = player.liked.includes(track.id);
+  const dragProps = drag
+    ? {
+        draggable: true,
+        onDragStart: (e: DragEvent) => {
+          dragFrom = drag.index;
+          e.dataTransfer.effectAllowed = 'move';
+        },
+        onDragOver: (e: DragEvent) => {
+          e.preventDefault();
+          setOver(true);
+        },
+        onDragLeave: () => setOver(false),
+        onDrop: (e: DragEvent) => {
+          e.preventDefault();
+          setOver(false);
+          if (dragFrom >= 0) drag.onMove(dragFrom, drag.index);
+          dragFrom = -1;
+        },
+      }
+    : {};
+  return (
+    <div className={`song-row ${active ? 'active' : ''} ${over ? 'drop' : ''}`} onDoubleClick={onPlay} {...dragProps}>
+      {drag && <GripVertical size={14} className="grip" />}
+      {n !== undefined && <span className="song-n">{active && playing ? <span className="eq" /> : n}</span>}
+      <button className="song-main" onClick={onPlay}>
+        <Cover track={track} className="thumb" />
+        <span className="track-text">
+          <b>{track.title}</b>
+          <small>
+            {track.artist}
+            {showSource && <span className={`src src-${track.source.toLowerCase()}`}>{track.source === 'File' || track.source === 'MP3' ? x.localFile : track.source}</span>}
+          </small>
+        </span>
+      </button>
+      <button className={`icon-btn like ${liked ? 'on' : ''}`} onClick={() => player.toggleLike(track)} aria-label={liked ? x.unlike : x.like}>
+        <Heart size={15} fill={liked ? 'currentColor' : 'none'} />
+      </button>
+      <span className="song-time">{track.duration ? fmt(track.duration) : ''}</span>
+      <SongMenu track={track} player={player} library={library} onRemove={onRemove} removeLabel={removeLabel} />
+    </div>
+  );
+}
+
+/** Big square card (Home rows). */
+export function Card({ title, sub, art, onOpen, onPlay }: { title: string; sub?: string; art: ReactNode; onOpen: () => void; onPlay?: () => void }) {
+  return (
+    <div className="card" onClick={onOpen} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
+      <div className="card-art">
+        {art}
+        {onPlay && (
+          <button className="card-play" aria-label="Play" onClick={(e) => (e.stopPropagation(), onPlay())}>
+            <PlayGlyph />
+          </button>
+        )}
+      </div>
+      <b>{title}</b>
+      {sub && <small>{sub}</small>}
+    </div>
+  );
+}
+
+export function PlayGlyph({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor" />
+    </svg>
+  );
+}

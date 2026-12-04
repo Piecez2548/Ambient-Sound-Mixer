@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { resolveLookup } from '../lib/music';
+import { getPlayer, setVideoEvents, setVideoPlaying, showVideo } from '../lib/videoHost';
 
 export interface Track {
   id: string;
   title: string;
   artist: string;
   cover: string | null;
+  /** Audio file / stream URL (Audius, local files). Empty for YouTube songs. */
   url: string;
+  /** YouTube video to play instead of `url`. */
+  videoId?: string;
+  /** A Spotify song not matched to a YouTube video yet ("artist title"). */
+  query?: string;
   duration?: number;
   source: string;
 }
@@ -33,10 +40,18 @@ const write = (key: string, value: unknown) => {
     /* storage may be unavailable */
   }
 };
+const keepable = (t: Track) => !t.url.startsWith('blob:');
+const YT_ENDED = 0;
+const YT_PLAYING = 1;
+const YT_PAUSED = 2;
 
-/** One <audio> element drives everything: the lightest way to play music in a webview. */
+/**
+ * The music player. Audius streams and local files play in one <audio> element; YouTube songs
+ * play in the one visible YouTube player (lib/videoHost). Spotify songs are matched to a
+ * YouTube video just before they play.
+ */
 export function usePlayer() {
-  // Local files (blob: URLs) die with the session, so only remote tracks are remembered.
+  // Local files (blob: URLs) die with the session, so only the others are remembered.
   const [queue, setQueue] = useState<Track[]>(() => read<Track[]>('asm:player:queue', []));
   const [index, setIndex] = useState(() => read('asm:player:index', 0));
   const [playing, setPlaying] = useState(false);
@@ -44,18 +59,23 @@ export function usePlayer() {
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(() => read('asm:player:volume', 80));
   const [repeat, setRepeat] = useState<Repeat>(() => read<Repeat>('asm:player:repeat', 'all'));
-  const [liked, setLiked] = useState<string[]>(() => read<string[]>('asm:player:liked', []));
+  // Liked Songs keeps whole tracks (so it works as a playlist). Older versions kept only ids.
+  const [likedTracks, setLikedTracks] = useState<Track[]>(() => read<Track[]>('asm:player:likedTracks', []));
+  const [history, setHistory] = useState<Track[]>(() => read<Track[]>('asm:player:history', []));
+  const [resolving, setResolving] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
 
   const current: Track | null = queue[index] ?? null;
+  const liked = useMemo(() => likedTracks.map((t) => t.id), [likedTracks]);
 
   if (!audio.current && typeof Audio !== 'undefined') audio.current = new Audio();
 
-  useEffect(() => write('asm:player:queue', queue.filter((t) => !t.url.startsWith('blob:'))), [queue]);
+  useEffect(() => write('asm:player:queue', queue.filter(keepable)), [queue]);
   useEffect(() => write('asm:player:index', index), [index]);
   useEffect(() => write('asm:player:volume', volume), [volume]);
   useEffect(() => write('asm:player:repeat', repeat), [repeat]);
-  useEffect(() => write('asm:player:liked', liked), [liked]);
+  useEffect(() => write('asm:player:likedTracks', likedTracks.filter(keepable)), [likedTracks]);
+  useEffect(() => write('asm:player:history', history.filter(keepable)), [history]);
 
   const next = useCallback(
     (auto = false) => {
@@ -68,36 +88,19 @@ export function usePlayer() {
     },
     [queue.length, repeat],
   );
+  const nextRef = useRef(next);
+  nextRef.current = next;
+
+  const isVideo = Boolean(current?.videoId);
   const prev = useCallback(() => {
-    const a = audio.current;
-    if (a && a.currentTime > 3) a.currentTime = 0;
-    else setIndex((i) => (i > 0 ? i - 1 : Math.max(queue.length - 1, 0)));
-  }, [queue.length]);
+    if (time > 3) {
+      if (isVideo) void getPlayer().then((p) => p.seekTo(0, true));
+      else if (audio.current) audio.current.currentTime = 0;
+      setTime(0);
+    } else setIndex((i) => (i > 0 ? i - 1 : Math.max(queue.length - 1, 0)));
+  }, [queue.length, time, isVideo]);
 
-  // Load the new track whenever the current one changes.
-  const url = current?.url;
-  useEffect(() => {
-    const a = audio.current;
-    if (!a) return;
-    if (!url) {
-      a.removeAttribute('src');
-      return;
-    }
-    a.src = url;
-    setTime(0);
-    if (playing) void a.play().catch(() => setPlaying(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url]);
-
-  useEffect(() => {
-    const a = audio.current;
-    if (!a || !url) return;
-    if (playing) void a.play().catch(() => setPlaying(false));
-    else a.pause();
-  }, [playing, url]);
-
-  // In the Windows app the slider *is* the Windows volume (keys, taskbar and slider all agree),
-  // so the music itself plays at full level. On the web it's the page's own volume.
+  // ---------- Windows volume (desktop app) or the page's own volume (web) ----------
   const sys = (window as any).ambient?.getSystemVolume ? ((window as any).ambient as SystemVolumeApi) : null;
   const draggedAt = useRef(0);
   useEffect(() => {
@@ -120,18 +123,118 @@ export function usePlayer() {
     },
     [sys],
   );
+  const level = sys ? 100 : volume; // in the app, Windows' volume does the work
+
+  // ---------- loading the current track ----------
+  useEffect(() => {
+    setVideoEvents({
+      onState: (s) => {
+        // Events from a video we already left (stopVideo while switching to an audio song) don't count.
+        if (!videoLoaded.current) return;
+        if (s === YT_ENDED) nextRef.current(true);
+        else if (s === YT_PLAYING) setPlaying(true);
+        else if (s === YT_PAUSED) setPlaying(false);
+      },
+      onError: () => videoLoaded.current && nextRef.current(true), // removed or not embeddable: skip it
+    });
+  }, []);
+
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+  const videoLoaded = useRef(false);
+  const key = current ? `${current.id}|${current.videoId ?? ''}|${current.url}` : '';
+  useEffect(() => {
+    const a = audio.current;
+    const t = current;
+    setTime(0);
+    setDuration(t?.duration ?? 0);
+    if (!t) {
+      a?.removeAttribute('src');
+      showVideo(false);
+      return;
+    }
+    // A Spotify song: find its YouTube video first, then this effect runs again.
+    if (t.query && !t.videoId) {
+      let cancelled = false;
+      setResolving(true);
+      resolveLookup(t)
+        .then((found) => {
+          if (cancelled) return;
+          if (!found) return nextRef.current(true);
+          setQueue((q) => q.map((x) => (x.id === t.id ? found : x)));
+        })
+        .catch(() => !cancelled && nextRef.current(true))
+        .finally(() => !cancelled && setResolving(false));
+      return () => {
+        cancelled = true;
+      };
+    }
+    setResolving(false);
+    const hadVideo = videoLoaded.current;
+    videoLoaded.current = Boolean(t.videoId);
+    if (t.videoId) {
+      a?.pause();
+      a?.removeAttribute('src');
+      showVideo(true);
+      void getPlayer().then((p) => {
+        p.setVolume(level);
+        if (playingRef.current) p.loadVideoById(t.videoId!);
+        else p.cueVideoById(t.videoId!);
+      });
+    } else {
+      showVideo(false);
+      if (hadVideo) void getPlayer().then((p) => p.stopVideo()); // keep the YouTube player quiet
+      if (a) {
+        a.src = t.url;
+        if (playingRef.current) void a.play().catch(() => setPlaying(false));
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  // "Recently played": songs that actually started playing.
+  useEffect(() => {
+    if (playing && current && !current.query) setHistory((h) => (h[0]?.id === current.id ? h : [current, ...h.filter((x) => x.id !== current.id)].slice(0, 40)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, key]);
+  useEffect(() => setVideoPlaying(playing && isVideo), [playing, isVideo]);
 
   useEffect(() => {
-    if (audio.current) audio.current.volume = sys ? 1 : volume / 100;
-  }, [volume, sys]);
+    if (!current || current.query) return;
+    if (current.videoId) {
+      void getPlayer().then((p) => (playing ? p.playVideo() : p.pauseVideo()));
+    } else if (audio.current && current.url) {
+      if (playing) void audio.current.play().catch(() => setPlaying(false));
+      else audio.current.pause();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, key]);
+
+  useEffect(() => {
+    if (audio.current) audio.current.volume = level / 100;
+    if (videoLoaded.current) void getPlayer().then((p) => p.setVolume(level));
+  }, [level]);
+
+  // Progress: <audio> reports it; the YouTube player is asked twice a second.
+  useEffect(() => {
+    if (!isVideo || !playing) return;
+    const id = window.setInterval(() => {
+      void getPlayer().then((p) => {
+        setTime(p.getCurrentTime() || 0);
+        const d = p.getDuration();
+        if (d) setDuration(d);
+      });
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [isVideo, playing]);
 
   useEffect(() => {
     const a = audio.current;
     if (!a) return;
     const onTime = () => setTime(a.currentTime);
     const onMeta = () => setDuration(Number.isFinite(a.duration) ? a.duration : 0);
-    const onEnd = () => next(true);
-    const onErr = () => next(true); // skip tracks that fail to load
+    const onEnd = () => nextRef.current(true);
+    const onErr = () => a.getAttribute('src') && nextRef.current(true); // skip tracks that fail to load
     a.addEventListener('timeupdate', onTime);
     a.addEventListener('loadedmetadata', onMeta);
     a.addEventListener('ended', onEnd);
@@ -142,13 +245,19 @@ export function usePlayer() {
       a.removeEventListener('ended', onEnd);
       a.removeEventListener('error', onErr);
     };
-  }, [next]);
-
-  const seek = useCallback((s: number) => {
-    if (audio.current) audio.current.currentTime = s;
-    setTime(s);
   }, []);
 
+  const seek = useCallback(
+    (s: number) => {
+      if (isVideo) void getPlayer().then((p) => p.seekTo(s, true));
+      else if (audio.current) audio.current.currentTime = s;
+      setTime(s);
+    },
+    [isVideo],
+  );
+
+  // ---------- queue ----------
+  /** Play `track`; with `tracks`, the queue becomes that list (an album/playlist/search result). */
   const playTrack = useCallback((track: Track, tracks?: Track[]) => {
     setQueue((q) => {
       const base = tracks ?? q;
@@ -163,8 +272,57 @@ export function usePlayer() {
     setPlaying(true);
   }, []);
 
+  const playList = useCallback((tracks: Track[], shuffled = false) => {
+    if (!tracks.length) return;
+    const list = [...tracks];
+    if (shuffled) {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+    }
+    setQueue(list);
+    setIndex(0);
+    setPlaying(true);
+  }, []);
+
   const addToQueue = useCallback((tracks: Track[]) => {
     setQueue((q) => [...q, ...tracks.filter((t) => !q.some((x) => x.id === t.id))]);
+  }, []);
+
+  /** Spotify's "Play next": right after the current song. */
+  const playNext = useCallback(
+    (track: Track) => {
+      setQueue((q) => {
+        const without = q.filter((x) => x.id !== track.id);
+        const cur = q[index];
+        const at = cur ? without.findIndex((x) => x.id === cur.id) + 1 : 0;
+        const nq = [...without.slice(0, at), track, ...without.slice(at)];
+        if (cur) setIndex(nq.findIndex((x) => x.id === cur.id));
+        return nq;
+      });
+    },
+    [index],
+  );
+
+  const removeFromQueue = useCallback(
+    (i: number) => {
+      setQueue((q) => q.filter((_, k) => k !== i));
+      setIndex((cur) => (i < cur ? cur - 1 : cur));
+    },
+    [],
+  );
+
+  /** Drag-and-drop in the queue. */
+  const moveInQueue = useCallback((from: number, to: number) => {
+    setQueue((q) => {
+      if (from === to || from < 0 || to < 0 || from >= q.length || to >= q.length) return q;
+      const nq = [...q];
+      const [item] = nq.splice(from, 1);
+      nq.splice(to, 0, item);
+      setIndex((cur) => (cur === from ? to : from < cur && to >= cur ? cur - 1 : from > cur && to <= cur ? cur + 1 : cur));
+      return nq;
+    });
   }, []);
 
   const shuffle = useCallback(() => {
@@ -187,9 +345,15 @@ export function usePlayer() {
   }, []);
 
   const cycleRepeat = useCallback(() => setRepeat((r) => (r === 'all' ? 'one' : r === 'one' ? 'off' : 'all')), []);
+
+  /** Like / unlike. Accepts the track (preferred) or, for old callers, just its id. */
   const toggleLike = useCallback(
-    (id: string) => setLiked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])),
-    [],
+    (t: Track | string) => {
+      const track = typeof t === 'string' ? queue.find((x) => x.id === t) : t;
+      const id = typeof t === 'string' ? t : t.id;
+      setLikedTracks((l) => (l.some((x) => x.id === id) ? l.filter((x) => x.id !== id) : track ? [track, ...l] : l));
+    },
+    [queue],
   );
 
   // OS media keys / overlay.
@@ -202,16 +366,18 @@ export function usePlayer() {
     });
     navigator.mediaSession.setActionHandler('play', () => setPlaying(true));
     navigator.mediaSession.setActionHandler('pause', () => setPlaying(false));
-    navigator.mediaSession.setActionHandler('nexttrack', () => next());
+    navigator.mediaSession.setActionHandler('nexttrack', () => nextRef.current());
     navigator.mediaSession.setActionHandler('previoustrack', prev);
-  }, [current, next, prev]);
+  }, [current, prev]);
 
   return useMemo(
     () => ({
       queue, index, current, playing, setPlaying, time, duration, volume, setVolume, repeat, cycleRepeat,
-      liked, toggleLike, next, prev, seek, playTrack, addToQueue, shuffle, clear, setIndex,
+      liked, likedTracks, toggleLike, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
+      removeFromQueue, moveInQueue, shuffle, clear, setIndex,
     }),
-    [queue, index, current, playing, time, duration, volume, setVolume, repeat, liked, next, prev, seek, playTrack, addToQueue, shuffle, clear, cycleRepeat, toggleLike],
+    [queue, index, current, playing, time, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, history, resolving,
+      next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat],
   );
 }
 

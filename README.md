@@ -56,6 +56,16 @@ The Windows app is a [Tauri 2](https://tauri.app) shell (`src-tauri/`) around th
 
 `player/` is a separate, native music player written in Rust (Slint + rodio, about 40 MB of RAM). It has its own installer and releases (`player-v*` tags) and updates itself from them. See `player/installer/build.ps1`.
 
+## Music player
+
+The **Music player** mode works like Spotify: Home (recently played, popular in Thailand, Audius trending, your playlists), Search, Your Library (Liked Songs, playlists, the queue), a song menu (Play next, Add to queue, Add to playlist, Like), drag-to-reorder, and a Now Playing view with time-synced lyrics.
+
+- **Sources.** YouTube (almost every song), Audius (free, ad-free, mostly independent music) and your own music files. A Spotify playlist or album can be imported as a list of songs: Spotify gives names, not audio, so each song is matched to its YouTube video when it plays (`src/lib/music.ts`, preferring a video of about the same length).
+- **YouTube songs** play in YouTube's own embedded player, kept visible as YouTube's rules require: in the Now Playing card, the Now Playing view, the Library sidebar, or a small corner player (`src/lib/videoHost.ts` lays one player over whichever of those is on screen). YouTube may show its own ads in it.
+- **`api/music.ts`** (Vercel Function): `?q=` searches YouTube's Music category and adds durations (101 quota units per new search, so search runs on Enter), `?chart=TH` is YouTube's popular music chart (1 unit), `?spotify=` reads a playlist or album. Answers are cached in Redis (searches 30 days, chart 6 hours, Spotify 1 hour).
+- **Spotify import** needs a Spotify app: [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) → Create app (any name, Web API) → copy the Client ID and Client secret into the Vercel project's Environment Variables as `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, then redeploy. Without them the import dialog says it isn't set up. Playlists made by Spotify itself (editorial and personal mixes) can't be read by other apps.
+- **Lyrics** come from [LRCLIB](https://lrclib.net) (free, no key).
+
 ## Checking the built-in videos
 
 YouTube videos disappear or get embedding turned off. `npm run check:videos` checks every built-in sound video and template cover without an API key: oEmbed for existence and embedding, plus the watch page's player status for sound videos. It exits 1 if anything is broken.
