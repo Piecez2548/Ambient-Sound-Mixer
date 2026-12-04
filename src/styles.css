@@ -3366,9 +3366,54 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   align-items: center;
   justify-content: center;
 }
-.ni-pick {
+.ni-tools {
   position: absolute;
   top: 0;
+  display: flex;
+  gap: 8px;
+}
+.ni-tools .pill-btn:not(.primary) {
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+}
+/* Crop dialog */
+.crop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.crop-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #000;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+.crop-frame:active {
+  cursor: grabbing;
+}
+.crop-frame img {
+  position: absolute;
+  max-width: none;
+  user-select: none;
+  pointer-events: none;
+}
+.crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(420px, 100%);
+  font-size: 13px;
+}
+.crop-zoom input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.crop .modal-actions {
+  align-self: stretch;
 }
 .ni-card {
   position: absolute;
@@ -3422,28 +3467,167 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   font-size: 16px;
   color: rgba(255, 255, 255, 0.45);
 }
+/* --p: how far through the line the song is (0–1); registered so it can animate smoothly. */
+@property --p {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
 .ll-cur {
   font-size: 30px;
   font-weight: 800;
-  color: #fff;
   letter-spacing: -0.01em;
-  animation: ll-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Karaoke fill: the sung part bright, the rest soft, with a feathered edge between. */
+  --sung: #fff;
+  --unsung: rgba(255, 255, 255, 0.5);
+  background: linear-gradient(
+    90deg,
+    var(--sung) calc(var(--p) * 100% - 6%),
+    var(--unsung) calc(var(--p) * 100% + 6%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 14px rgba(0, 0, 0, 0.6));
+  transition: --p 0.12s linear;
+  animation: ll-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes ll-in {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
-    filter: blur(4px);
+    transform: translateY(14px) scale(0.96);
+    letter-spacing: 0.04em;
   }
   to {
     opacity: 1;
     transform: none;
-    filter: none;
+  }
+}
+/* The line just sung drifts up and fades; the next one rises into place. */
+.ll-prev {
+  animation: ll-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ll-up {
+  from {
+    opacity: 0.9;
+    transform: translateY(26px) scale(1.12);
+  }
+}
+.ll-next {
+  animation: ll-rise 0.4s ease-out;
+}
+@keyframes ll-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ll-cur {
+  .ll-cur,
+  .ll-prev,
+  .ll-next {
     animation: none;
+  }
+}
+
+/* ---------- Music video full screen ---------- */
+.app:has(.player-view.mv-full) .titlebar,
+.player-view.mv-full > :not(.now-video):not(.player-bg):not(.player-shade) {
+  display: none !important;
+}
+.player-view.mv-full .player-shade {
+  background: #000;
+}
+/* Above the YouTube layer (45) but see-through, so the video shows and takes clicks. */
+.now-video.full,
+.player-view.panel-open .now-video.full {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  pointer-events: none;
+}
+.now-video.full .nv-frame {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  min-width: 0;
+  aspect-ratio: auto;
+}
+.now-video.full .nv-video {
+  border-radius: 0;
+  box-shadow: none;
+}
+.nv-full-tools {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+  opacity: 0.55;
+  transition: opacity 0.2s;
+}
+.nv-full-tools:hover {
+  opacity: 1;
+}
+.nv-full-tools .pill-btn {
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+}
+.nv-full-btn {
+  margin-top: 8px;
+  padding: 6px 14px;
+  font-size: 12px;
+}
+/* Film-style subtitles: gold, glowing, over a soft dark band at the bottom of the picture. */
+.live-lyrics.ll-full {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 90px 6% 6vh;
+  gap: 10px;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.35) 35%, rgba(0, 0, 0, 0.75));
+  text-shadow: none;
+}
+.ll-full .ll-cur {
+  font-size: clamp(26px, 3.4vw, 56px);
+  font-weight: 800;
+  --sung: #ffe9a8;
+  --unsung: rgba(255, 255, 255, 0.55);
+  background: linear-gradient(
+    90deg,
+    #fff6d6 0%,
+    var(--sung) calc(var(--p) * 100% - 6%),
+    var(--unsung) calc(var(--p) * 100% + 6%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 22px rgba(255, 196, 92, 0.45)) drop-shadow(0 3px 10px rgba(0, 0, 0, 0.8));
+}
+.ll-full .ll-prev,
+.ll-full .ll-next {
+  font-size: clamp(15px, 1.5vw, 24px);
+  color: rgba(255, 255, 255, 0.55);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+}
+.ll-full .ll-prev {
+  display: none; /* full screen: just the line being sung and the next one */
+}
+/* A thin gold line that breathes under the lyrics. */
+.ll-full::after {
+  content: '';
+  width: min(420px, 40%);
+  height: 2px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255, 214, 140, 0.9), transparent);
+  animation: ll-glow 3s ease-in-out infinite;
+}
+@keyframes ll-glow {
+  50% {
+    opacity: 0.35;
+    transform: scaleX(0.7);
   }
 }
 /* Cards: above the coverflow. */

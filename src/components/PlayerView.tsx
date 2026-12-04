@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Captions, Clapperboard, GalleryHorizontal, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
+  Captions, Clapperboard, GalleryHorizontal, Minimize, Trash2, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
@@ -12,6 +12,7 @@ import { ArtistPage, HomePage, PlaylistPage, SearchPage, type View } from './mus
 import { Modal } from './Modal';
 import { LibraryPanel, NowPlayingOverlay, ImportDialog, VideoSlot } from './music/panels';
 import { LiveLyrics } from './music/LiveLyrics';
+import { CropImage } from './music/CropImage';
 
 const readLS = (k: string) => {
   try {
@@ -72,6 +73,25 @@ export function PlayerView({ player }: { player: Player }) {
     setSubs(!subs);
     writeLS('asm:player:subs', subs ? 'off' : 'on');
   };
+  // Music video full screen: the video fills the screen, lyrics on it. Esc (or leaving the
+  // screen's full-screen mode) comes back.
+  const [mvFullState, setMvFullState] = useState(false);
+  const setMvFull = (on: boolean) => {
+    setMvFullState(on);
+    if (on) void document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  };
+  useEffect(() => {
+    const onChange = () => !document.fullscreenElement && setMvFullState(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMvFullState(false);
+    document.addEventListener('fullscreenchange', onChange);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+  const mvFull = mvFullState && view.kind === 'now' && nowStyle === 'video';
   // Mute remembers the volume to go back to.
   const unmuteTo = useRef(50);
   const toggleMute = () => {
@@ -213,16 +233,20 @@ export function PlayerView({ player }: { player: Player }) {
     e.target.value = '';
   };
 
+  // A chosen picture is cropped to the window's shape first (CropImage), then saved.
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
   const pickBg = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
-    if (!f) return;
-    const r = new FileReader();
-    r.onload = () => {
-      const url = String(r.result);
-      setBg(url);
-      writeLS('asm:player:bg', url);
-    };
-    r.readAsDataURL(f);
+    e.target.value = ''; // choosing the same file again still works
+    if (f) setCropSrc(URL.createObjectURL(f));
+  };
+  const closeCrop = () => {
+    if (cropSrc) URL.revokeObjectURL(cropSrc);
+    setCropSrc(null);
+  };
+  const setPicture = (url: string | null) => {
+    setBg(url);
+    writeLS('asm:player:bg', url);
   };
 
   // The coverflow: the current song large, up to four either side fading out.
@@ -239,7 +263,7 @@ export function PlayerView({ player }: { player: Player }) {
 
   return (
     <OpenArtist.Provider value={openArtist}>
-    <div className={`player-view ${bg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''} view-${view.kind} style-${nowStyle}`}>
+    <div className={`player-view ${mvFull ? 'mv-full' : ''} ${bg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''} view-${view.kind} style-${nowStyle}`}>
       {/* The colour layer underneath shows through if the picture fails to load. */}
       <div
         className="player-bg"
@@ -280,17 +304,35 @@ export function PlayerView({ player }: { player: Player }) {
       )}
 
       {view.kind === 'now' && nowStyle === 'video' ? (
-        <section className="now-video" aria-label={x.now}>
+        <section className={`now-video ${mvFull ? 'full' : ''}`} aria-label={x.now}>
           {current ? (
             <>
               <div className="nv-frame">
                 {current.videoId ? <VideoSlot className="nv-video" /> : <Cover track={current} className="nv-video" />}
+                {/* Full screen: the lyrics sit on the video, like a film's subtitles. */}
+                {mvFull && subs && <LiveLyrics player={player} className="ll-full" />}
               </div>
-              <div className="nv-info">
-                <b>{player.resolving ? x.finding : current.title}</b>
-                <em>{current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />}</em>
-              </div>
-              {subs && <LiveLyrics player={player} className="ll-video" />}
+              {mvFull ? (
+                <div className="nv-full-tools">
+                  <button className="pill-btn" onClick={toggleSubs} title={subs ? x.subsOff : x.subsOn}>
+                    <Captions size={15} /> {subs ? x.on : x.off}
+                  </button>
+                  <button className="pill-btn" onClick={() => setMvFull(false)} title={x.mvExit}>
+                    <Minimize size={15} /> {x.mvExit}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="nv-info">
+                    <b>{player.resolving ? x.finding : current.title}</b>
+                    <em>{current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />}</em>
+                    <button className="pill-btn nv-full-btn" onClick={() => setMvFull(true)}>
+                      <Maximize size={14} /> {x.mvFull}
+                    </button>
+                  </div>
+                  {subs && <LiveLyrics player={player} className="ll-video" />}
+                </>
+              )}
             </>
           ) : (
             <p className="hint">{x.loadingStart}</p>
@@ -298,11 +340,22 @@ export function PlayerView({ player }: { player: Player }) {
         </section>
       ) : view.kind === 'now' && nowStyle === 'image' ? (
         <section className="now-image" aria-label={x.now}>
-          {!bg && (
-            <button className="pill-btn primary ni-pick" onClick={() => bgRef.current?.click()}>
-              <ImagePlus size={16} /> {x.bgPick}
-            </button>
-          )}
+          <div className="ni-tools">
+            {bg ? (
+              <>
+                <button className="pill-btn" onClick={() => bgRef.current?.click()}>
+                  <ImagePlus size={15} /> {x.bgChange}
+                </button>
+                <button className="pill-btn" onClick={() => setPicture(null)}>
+                  <Trash2 size={15} /> {x.bgRemove}
+                </button>
+              </>
+            ) : (
+              <button className="pill-btn primary" onClick={() => bgRef.current?.click()}>
+                <ImagePlus size={16} /> {x.bgPick}
+              </button>
+            )}
+          </div>
           {subs && <LiveLyrics player={player} className="ll-image" />}
           {current && (
             <div className="ni-card">
@@ -370,7 +423,7 @@ export function PlayerView({ player }: { player: Player }) {
             <button className="btn-small" onClick={() => (setMenu(false), bgRef.current?.click())}>
               <ImagePlus size={13} /> {x.bgPick}
             </button>
-            <button className={`btn-small ${bg ? '' : 'on'}`} onClick={() => (setMenu(false), setBg(null), writeLS('asm:player:bg', null))}>
+            <button className={`btn-small ${bg ? '' : 'on'}`} onClick={() => (setMenu(false), setPicture(null))}>
               <Music size={13} /> {x.bgAuto}
             </button>
             <div className="menu-group" title={x.fadeNote}>
@@ -567,6 +620,17 @@ export function PlayerView({ player }: { player: Player }) {
             </span>
           </div>
         </div>
+      )}
+      {cropSrc && (
+        <CropImage
+          src={cropSrc}
+          aspect={window.innerWidth / window.innerHeight}
+          onCancel={closeCrop}
+          onDone={(url) => {
+            setPicture(url);
+            closeCrop();
+          }}
+        />
       )}
       {keysHelp && (
         <Modal title={x.shortcuts} onClose={() => setKeysHelp(false)}>
