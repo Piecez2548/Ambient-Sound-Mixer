@@ -10,7 +10,7 @@
 // can't silently overwrite each other (the loser gets 409 + the current copy).
 
 const PROD_ORIGIN = 'https://ambient-sound-mixer-lake.vercel.app';
-const ALLOWED_ORIGINS = new Set([PROD_ORIGIN, 'http://localhost:5173', 'http://localhost:4173', 'http://127.0.0.1:47821']);
+const ALLOWED_ORIGINS = new Set([PROD_ORIGIN, 'http://localhost:5173', 'http://localhost:4173', 'http://127.0.0.1:47821', 'http://localhost:47821']);
 const ID_RE = /^[0-9a-f]{64}$/;
 const MAX_BLOB = 200_000; // characters of base64
 const TTL_SECONDS = 400 * 24 * 3600; // forgotten codes expire ~13 months after the last write

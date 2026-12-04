@@ -1,0 +1,380 @@
+// Tauri shell: tray, global Play/Pause shortcut, close-to-tray, autostart and updates.
+// The UI is the same React app; it talks to this file through the commands below
+// (see src/lib/tauriBridge.ts, which exposes them as `window.ambient`).
+use std::{fs, path::PathBuf, sync::Mutex, time::Duration};
+
+use serde_json::{json, Value};
+use tauri::{
+    image::Image,
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_updater::UpdaterExt;
+
+const PORT: u16 = 47821;
+const TRAY_ID: &str = "main";
+const SHORTCUT: &str = "ctrl+alt+p";
+const UPDATE_CHECK: Duration = Duration::from_secs(6 * 3600);
+
+#[derive(Default)]
+struct Inner {
+    playing: bool,
+    quitting: bool,
+    asking: bool,
+    update_version: Option<String>,
+    update: Option<(tauri_plugin_updater::Update, Vec<u8>)>,
+}
+struct Shared(Mutex<Inner>);
+
+// ---------- settings.json (language, close action) ----------
+fn settings_path(app: &AppHandle) -> PathBuf {
+    app.path().app_config_dir().unwrap_or_default().join("settings.json")
+}
+fn read_settings(app: &AppHandle) -> Value {
+    fs::read_to_string(settings_path(app)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(json!({}))
+}
+fn write_setting(app: &AppHandle, key: &str, value: Value) {
+    let mut s = read_settings(app);
+    s[key] = value;
+    let path = settings_path(app);
+    if let Some(dir) = path.parent() {
+        let _ = fs::create_dir_all(dir);
+    }
+    let _ = fs::write(path, s.to_string());
+}
+
+// ---------- translated strings ----------
+struct Text {
+    open: &'static str,
+    play: &'static str,
+    pause: &'static str,
+    autostart: &'static str,
+    keep: &'static str,
+    quit: &'static str,
+    update: &'static str,
+    version: &'static str,
+    ask_message: &'static str,
+    ask_detail: &'static str,
+    ask_tray: &'static str,
+    ask_quit: &'static str,
+    ask_cancel: &'static str,
+}
+const EN: Text = Text {
+    open: "Open Ambient Sound Mixer",
+    play: "Play",
+    pause: "Pause",
+    autostart: "Start with Windows",
+    keep: "Keep playing when the window is closed",
+    quit: "Quit",
+    update: "Restart to update to v",
+    version: "Version ",
+    ask_message: "Keep playing after closing the window?",
+    ask_detail: "Keep playing: the window closes but the sound continues from the tray icon next to the clock.\n\nQuit: closing the window stops everything.\n\nYour choice is remembered. Change it any time from the tray menu.",
+    ask_tray: "Keep playing in tray",
+    ask_quit: "Quit",
+    ask_cancel: "Cancel",
+};
+const TH: Text = Text {
+    open: "เปิด Ambient Sound Mixer",
+    play: "เล่น",
+    pause: "หยุดชั่วคราว",
+    autostart: "เปิดพร้อม Windows",
+    keep: "เล่นต่อเมื่อปิดหน้าต่าง",
+    quit: "ออกจากแอป",
+    update: "รีสตาร์ทเพื่ออัปเดตเป็น v",
+    version: "เวอร์ชัน ",
+    ask_message: "เล่นเสียงต่อหลังปิดหน้าต่างไหม?",
+    ask_detail: "เล่นต่อ: หน้าต่างจะปิด แต่เสียงยังเล่นต่อจากไอคอนข้างนาฬิกา\n\nออกจากแอป: ปิดหน้าต่างแล้วหยุดทุกอย่าง\n\nแอปจะจำคำตอบไว้ เปลี่ยนได้ตลอดจากเมนูที่ไอคอน",
+    ask_tray: "เล่นต่อใน tray",
+    ask_quit: "ออกจากแอป",
+    ask_cancel: "ยกเลิก",
+};
+fn text(app: &AppHandle) -> &'static Text {
+    match read_settings(app)["lang"].as_str() {
+        Some("th") => &TH,
+        Some(_) => &EN,
+        // Before the UI reports a choice: guess from the OS language.
+        None => {
+            let thai = std::env::var("LANG").map(|l| l.starts_with("th")).unwrap_or(false);
+            if thai { &TH } else { &EN }
+        }
+    }
+}
+
+// ---------- window / quit ----------
+fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> {
+    let url = if cfg!(debug_assertions) {
+        WebviewUrl::default() // `tauri dev` serves the Vite dev server
+    } else {
+        // YouTube embeds need a real http origin (a Referer), so the built UI is served locally.
+        WebviewUrl::External(format!("http://localhost:{PORT}").parse().unwrap())
+    };
+    WebviewWindowBuilder::new(app, "main", url)
+        .title("Ambient Sound Mixer")
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(900.0, 600.0)
+        .visible(!hidden)
+        .background_color(tauri::window::Color(10, 11, 16, 255))
+        // Keep playing while hidden/minimised, and let the alarm start audio without a click.
+        .additional_browser_args(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required \
+             --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows",
+        )
+        .build()
+}
+
+fn show_window(app: &AppHandle) {
+    match app.get_webview_window("main") {
+        Some(w) => {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+        None => {
+            let _ = create_window(app, false);
+        }
+    }
+}
+
+fn quit(app: &AppHandle) {
+    app.state::<Shared>().0.lock().unwrap().quitting = true;
+    app.exit(0);
+}
+
+fn toggle_play(app: &AppHandle) {
+    match app.get_webview_window("main") {
+        Some(w) => {
+            let _ = w.emit("toggle-play", ());
+        }
+        None => show_window(app),
+    }
+}
+
+fn ask_close(app: &AppHandle) {
+    {
+        let state = app.state::<Shared>();
+        let mut s = state.0.lock().unwrap();
+        if s.asking {
+            return;
+        }
+        s.asking = true;
+    }
+    let tx = text(app);
+    let handle = app.clone();
+    let mut dialog = app
+        .dialog()
+        .message(tx.ask_detail)
+        .title(tx.ask_message)
+        .buttons(MessageDialogButtons::YesNoCancelCustom(tx.ask_tray.into(), tx.ask_quit.into(), tx.ask_cancel.into()));
+    if let Some(w) = app.get_webview_window("main") {
+        dialog = dialog.parent(&w);
+    }
+    dialog.show_with_result(move |result| {
+        handle.state::<Shared>().0.lock().unwrap().asking = false;
+        let choice = format!("{result:?}");
+        let tx = text(&handle);
+        if choice.contains(tx.ask_tray) {
+            write_setting(&handle, "closeAction", json!("tray"));
+            if let Some(w) = handle.get_webview_window("main") {
+                let _ = w.hide();
+            }
+            rebuild_tray(&handle);
+        } else if choice.contains(tx.ask_quit) {
+            write_setting(&handle, "closeAction", json!("quit"));
+            quit(&handle);
+        }
+    });
+}
+
+// ---------- tray ----------
+fn rebuild_tray(app: &AppHandle) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else { return };
+    let tx = text(app);
+    let (playing, update_version) = {
+        let state = app.state::<Shared>();
+        let s = state.0.lock().unwrap();
+        (s.playing, s.update_version.clone())
+    };
+    let build = || -> tauri::Result<Menu<tauri::Wry>> {
+        let menu = Menu::new(app)?;
+        if let Some(v) = &update_version {
+            menu.append(&MenuItem::with_id(app, "update", format!("{}{v}", tx.update), true, None::<&str>)?)?;
+            menu.append(&PredefinedMenuItem::separator(app)?)?;
+        }
+        menu.append(&MenuItem::with_id(app, "open", tx.open, true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "play", if playing { tx.pause } else { tx.play }, true, Some("Ctrl+Alt+P"))?)?;
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+        let auto = app.autolaunch().is_enabled().unwrap_or(false);
+        menu.append(&CheckMenuItem::with_id(app, "autostart", tx.autostart, true, auto, None::<&str>)?)?;
+        let keep = read_settings(app)["closeAction"].as_str() == Some("tray");
+        menu.append(&CheckMenuItem::with_id(app, "keep", tx.keep, true, keep, None::<&str>)?)?;
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+        menu.append(&MenuItem::with_id(app, "version", format!("{}{}", tx.version, app.package_info().version), false, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "quit", tx.quit, true, None::<&str>)?)?;
+        Ok(menu)
+    };
+    if let Ok(menu) = build() {
+        let _ = tray.set_menu(Some(menu));
+    }
+    let _ = tray.set_tooltip(Some(if playing { "Ambient Sound Mixer — playing" } else { "Ambient Sound Mixer" }));
+}
+
+fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let icon = Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
+    TrayIconBuilder::with_id(TRAY_ID)
+        .icon(icon)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_window(tray.app_handle());
+            }
+        })
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_window(app),
+            "play" => toggle_play(app),
+            "update" => install_update_inner(app),
+            "autostart" => {
+                let m = app.autolaunch();
+                let _ = if m.is_enabled().unwrap_or(false) { m.disable() } else { m.enable() };
+                rebuild_tray(app);
+            }
+            "keep" => {
+                let keep = read_settings(app)["closeAction"].as_str() == Some("tray");
+                write_setting(app, "closeAction", json!(if keep { "quit" } else { "tray" }));
+                rebuild_tray(app);
+            }
+            "quit" => quit(app),
+            _ => {}
+        })
+        .build(app)?;
+    rebuild_tray(app);
+    Ok(())
+}
+
+// ---------- updates ----------
+fn install_update_inner(app: &AppHandle) {
+    let pending = app.state::<Shared>().0.lock().unwrap().update.take();
+    if let Some((update, bytes)) = pending {
+        app.state::<Shared>().0.lock().unwrap().quitting = true;
+        if update.install(bytes).is_ok() {
+            app.restart();
+        }
+    }
+}
+
+fn spawn_update_checks(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            if let Ok(updater) = app.updater() {
+                if let Ok(Some(update)) = updater.check().await {
+                    let version = update.version.clone();
+                    let already = app.state::<Shared>().0.lock().unwrap().update_version.as_deref() == Some(&version);
+                    if !already {
+                        if let Ok(bytes) = update.download(|_, _| {}, || {}).await {
+                            {
+                                let state = app.state::<Shared>();
+                                let mut s = state.0.lock().unwrap();
+                                s.update_version = Some(version.clone());
+                                s.update = Some((update, bytes));
+                            }
+                            let _ = app.emit("update-ready", version);
+                            rebuild_tray(&app);
+                        }
+                    }
+                }
+            }
+            tokio_sleep(UPDATE_CHECK).await;
+        }
+    });
+}
+async fn tokio_sleep(d: Duration) {
+    // tauri's async runtime is tokio; avoid an extra direct dependency.
+    tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await.ok();
+}
+
+// ---------- commands used by the UI ----------
+#[tauri::command]
+fn set_playing(app: AppHandle, state: State<Shared>, playing: bool) {
+    state.0.lock().unwrap().playing = playing;
+    rebuild_tray(&app);
+}
+#[tauri::command]
+fn set_language(app: AppHandle, lang: String) {
+    if (lang == "th" || lang == "en") && read_settings(&app)["lang"].as_str() != Some(&lang) {
+        write_setting(&app, "lang", json!(lang));
+        rebuild_tray(&app);
+    }
+}
+#[tauri::command]
+fn get_update(state: State<Shared>) -> Option<String> {
+    state.0.lock().unwrap().update_version.clone()
+}
+#[tauri::command]
+fn install_update(app: AppHandle) {
+    install_update_inner(&app);
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let hidden = std::env::args().any(|a| a == "--hidden");
+
+    let mut builder = tauri::Builder::default()
+        .manage(Shared(Mutex::new(Inner::default())))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    if !cfg!(debug_assertions) {
+        builder = builder.plugin(tauri_plugin_localhost::Builder::new(PORT).build());
+    }
+
+    builder
+        .invoke_handler(tauri::generate_handler![set_playing, set_language, get_update, install_update])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            // Fails quietly if another app already owns the combination.
+            let _ = app.global_shortcut().on_shortcut(SHORTCUT, |app, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    toggle_play(app);
+                }
+            });
+            setup_tray(&handle)?;
+            create_window(&handle, hidden)?;
+            if !cfg!(debug_assertions) {
+                spawn_update_checks(handle);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let app = window.app_handle();
+                if app.state::<Shared>().0.lock().unwrap().quitting {
+                    return;
+                }
+                api.prevent_close();
+                match read_settings(app)["closeAction"].as_str() {
+                    Some("quit") => quit(app),
+                    Some("tray") => {
+                        let _ = window.hide();
+                    }
+                    _ => ask_close(app),
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building the app")
+        .run(|_app, event| {
+            // Stay alive in the tray when the last window is hidden/closed.
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                if code.is_none() {
+                    api.prevent_exit();
+                }
+            }
+        });
+}

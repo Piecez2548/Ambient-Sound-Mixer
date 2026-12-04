@@ -3,7 +3,7 @@
 // week, so every visitor shares one cached result instead of spending quota.
 
 const PROD_ORIGIN = 'https://ambient-sound-mixer-lake.vercel.app';
-const ALLOWED_ORIGINS = new Set([PROD_ORIGIN, 'http://localhost:5173', 'http://127.0.0.1:47821']);
+const ALLOWED_ORIGINS = new Set([PROD_ORIGIN, 'http://localhost:5173', 'http://127.0.0.1:47821', 'http://localhost:47821']);
 const DURATIONS = new Set(['any', 'short', 'medium', 'long']);
 
 const CORS = {

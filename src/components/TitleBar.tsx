@@ -14,9 +14,11 @@ interface Props {
   sync: Sync;
   onOpenSync: () => void;
   update: UpdateState;
+  mode: 'player' | 'mixer';
+  onMode: (m: 'player' | 'mixer') => void;
 }
 
-export function TitleBar({ playing, count, extra, sync, onOpenSync, update }: Props) {
+export function TitleBar({ playing, count, extra, sync, onOpenSync, update, mode, onMode }: Props) {
   const { t, lang, setLang } = useI18n();
   const SyncIcon =
     sync.status === 'syncing' ? RefreshCw : sync.status === 'error' ? CloudAlert : sync.status === 'ok' ? CloudCheck : Cloud;
@@ -31,6 +33,14 @@ export function TitleBar({ playing, count, extra, sync, onOpenSync, update }: Pr
           <AudioLines size={15} />
         </span>
         Ambient Sound Mixer
+      </div>
+      <div className="mode-switch" role="group" aria-label="Mode">
+        <button className={mode === 'player' ? 'active' : ''} onClick={() => onMode('player')} aria-pressed={mode === 'player'}>
+          {lang === 'th' ? 'เครื่องเล่นเพลง' : 'Music player'}
+        </button>
+        <button className={mode === 'mixer' ? 'active' : ''} onClick={() => onMode('mixer')} aria-pressed={mode === 'mixer'}>
+          {lang === 'th' ? 'เสียงบรรยากาศ' : 'Ambient mixer'}
+        </button>
       </div>
       <div className="titlebar-status">
         {update.version && (

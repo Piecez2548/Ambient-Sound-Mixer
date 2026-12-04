@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissions for the main window",
+  "windows": ["main"],
+  "remote": { "urls": ["http://localhost:47821/*", "http://localhost:5173/*", "http://tauri.localhost/*"] },
+  "permissions": ["core:default", "opener:allow-open-url"]
+}

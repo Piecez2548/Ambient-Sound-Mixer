@@ -6,6 +6,8 @@ import { TitleBar } from './components/TitleBar';
 import { VideoPickerModal } from './components/VideoPickerModal';
 import { YouTubeChannel } from './components/YouTubeChannel';
 import { RoutinesModal, formatClock, type RoutinesTab } from './components/RoutinesModal';
+import { PlayerView } from './components/PlayerView';
+import { usePlayer } from './state/usePlayer';
 import { useI18n } from './i18n';
 import { SyncLinkPrompt, SyncModal } from './components/SyncModal';
 import { readSharedMix } from './lib/share';
@@ -15,12 +17,45 @@ import { useRoutines } from './state/useRoutines';
 import { useSync } from './state/useSync';
 import { useUpdate } from './state/useUpdate';
 
+// Each YouTube player is a whole embedded web page (~90 MB), so they only exist while
+// sounds play, plus a short grace period so pause -> resume stays instant.
+const PLAYER_LINGER_MS = 2 * 60 * 1000;
+function useLinger(on: boolean, ms: number): boolean {
+  const [kept, setKept] = useState(on);
+  useEffect(() => {
+    if (on) {
+      setKept(true);
+      return;
+    }
+    const id = window.setTimeout(() => setKept(false), ms);
+    return () => window.clearTimeout(id);
+  }, [on, ms]);
+  return on || kept;
+}
+
 export default function App() {
   const mixer = useMixer();
+  const player = usePlayer();
+  const [mode, setModeState] = useState<'player' | 'mixer'>(() => {
+    try {
+      return localStorage.getItem('asm:mode') === 'mixer' ? 'mixer' : 'player';
+    } catch {
+      return 'player';
+    }
+  });
+  const setMode = (m: 'player' | 'mixer') => {
+    setModeState(m);
+    try {
+      localStorage.setItem('asm:mode', m);
+    } catch {
+      /* ignore */
+    }
+  };
   const { t } = useI18n();
   const [create, setCreate] = useState<{ tab: CreateTab; query?: string } | null>(null);
   const [pickFor, setPickFor] = useState<string | null>(null);
   const { playing, setPlaying, active, loadShared } = mixer;
+  const playersOn = useLinger(playing, PLAYER_LINGER_MS);
   const [toast, setToast] = useState<string | null>(null);
   const sync = useSync();
   const update = useUpdate();
@@ -73,11 +108,12 @@ export default function App() {
       const el = e.target as HTMLElement;
       if (e.code !== 'Space' || el.closest('input, textarea, select, button, [role="button"]')) return;
       e.preventDefault();
-      setPlaying((p) => !p);
+      if (mode === 'player') player.setPlaying((p) => !p);
+      else setPlaying((p) => !p);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setPlaying]);
+  }, [setPlaying, mode, player.setPlaying]);
 
   // Electron tray menu: Play/Pause item + keep its label in sync.
   useEffect(() => {
@@ -98,8 +134,9 @@ export default function App() {
 
   return (
     <div className="app">
-      <TitleBar playing={playing} count={active.length} extra={focusLabel} sync={sync} onOpenSync={() => setSyncOpen(true)} update={update} />
-      <main className="layout">
+      <TitleBar playing={playing} count={active.length} extra={focusLabel} sync={sync} onOpenSync={() => setSyncOpen(true)} update={update} mode={mode} onMode={setMode} />
+      {mode === 'player' && <PlayerView player={player} />}
+      <main className="layout" hidden={mode !== 'mixer'}>
         <MixerPanel
           mixer={mixer}
           onAddSound={() => setCreate({ tab: 'library' })}
@@ -118,7 +155,7 @@ export default function App() {
 
       {/* Hidden YouTube players — one per active sound. */}
       <div className="players" aria-hidden="true">
-        {active.map((entry) => {
+        {(playersOn ? active : []).map((entry) => {
           const video = mixer.videos[entry.id];
           if (!video) return null;
           return (

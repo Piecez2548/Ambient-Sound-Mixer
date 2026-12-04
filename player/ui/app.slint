@@ -1,0 +1,599 @@
+// Native (no WebView) music player UI. Layout follows the reference: queue panel on the left,
+// a slider of songs in the middle, the player bar at the bottom, a blurred cover behind it all.
+
+export struct TrackItem {
+    title: string,
+    artist: string,
+    source: string,
+    thumb: image,
+    active: bool,
+}
+
+export struct Slide {
+    art: image,
+    title: string,
+    artist: string,
+    valid: bool,
+}
+
+export struct ListItem {
+    name: string,
+    count: int,
+}
+
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+    height: 28px;
+    border-radius: 14px;
+    background: root.active ? #ffffff : transparent;
+    border-width: root.active ? 0px : 1px;
+    border-color: #ffffff22;
+    Text {
+        text: root.label;
+        color: root.active ? #0a0b10 : #a8adc0;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        x: 12px;
+        width: parent.width - 24px;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+    width: lbl.preferred-width + 24px;
+    lbl := Text { visible: false; text: root.label; font-size: 12px; }
+}
+
+component SmallBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 26px;
+    border-radius: 8px;
+    background: ta.has-hover ? #ffffff1c : #ffffff10;
+    opacity: root.enabled ? 1 : 0.4;
+    width: t.preferred-width + 20px;
+    t := Text { text: root.label; color: #eceef4; font-size: 12px; x: 10px; vertical-alignment: center; height: parent.height; }
+    ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+component Row inherits Rectangle {
+    in property <TrackItem> item;
+    in property <bool> addable: false;
+    callback play();
+    callback add();
+    height: 54px;
+    border-radius: 12px;
+    background: root.item.active ? #8b5cf62e : #00000073;
+    border-width: 1px;
+    border-color: root.item.active ? #8b5cf6 : #ffffff12;
+    ta := TouchArea { clicked => { root.play(); } }
+    Image {
+        x: 7px;
+        y: 7px;
+        width: 40px;
+        height: 40px;
+        source: root.item.thumb;
+        image-fit: cover;
+    }
+    Rectangle {
+        x: 7px;
+        y: 7px;
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        background: #1c2030;
+        visible: root.item.thumb.width == 0;
+    }
+    Text {
+        x: 56px;
+        y: 10px;
+        width: parent.width - 56px - (root.addable ? 40px : 10px);
+        text: root.item.title;
+        color: #eceef4;
+        font-size: 13px;
+        font-weight: 700;
+        overflow: elide;
+    }
+    Text {
+        x: 56px;
+        y: 30px;
+        width: parent.width - 56px - (root.addable ? 40px : 10px);
+        text: root.item.artist + " · " + root.item.source;
+        color: #8a8fa3;
+        font-size: 11px;
+        overflow: elide;
+    }
+    if root.addable: Rectangle {
+        x: parent.width - 36px;
+        y: 11px;
+        width: 30px;
+        height: 30px;
+        border-radius: 15px;
+        background: add-ta.has-hover ? #ffffff22 : transparent;
+        Text { text: "+"; color: #eceef4; font-size: 18px; horizontal-alignment: center; vertical-alignment: center; }
+        add-ta := TouchArea { clicked => { root.add(); } }
+    }
+}
+
+component SlideCard inherits Rectangle {
+    in property <Slide> slide;
+    in property <bool> main: false;
+    callback clicked();
+    visible: root.slide.valid;
+    background: #0b0c12;
+    border-radius: 16px;
+    clip: true;
+    ta := TouchArea { clicked => { root.clicked(); } }
+    Image {
+        x: 0px;
+        y: 0px;
+        width: root.main ? root.height : root.width;
+        height: root.height;
+        source: root.slide.art;
+        image-fit: cover;
+    }
+    if root.main: VerticalLayout {
+        x: root.height + 16px;
+        width: root.width - root.height - 32px;
+        y: 0px;
+        height: root.height;
+        alignment: center;
+        spacing: 6px;
+        Text { text: "NOW PLAYING"; color: #8a8fa3; font-size: 10px; }
+        Text { text: root.slide.title; color: #ffffff; font-size: 18px; font-weight: 800; wrap: word-wrap; max-height: 72px; overflow: elide; }
+        Text { text: root.slide.artist; color: #a8adc0; font-size: 12px; overflow: elide; }
+    }
+}
+
+component Bar inherits Rectangle {
+    in property <float> value;
+    callback changed(float);
+    height: 18px;
+    Rectangle {
+        y: (parent.height - 4px) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: #ffffff26;
+        Rectangle {
+            width: parent.width * clamp(root.value, 0, 1);
+            height: parent.height;
+            border-radius: 2px;
+            background: #a78bfa;
+        }
+    }
+    Rectangle {
+        x: parent.width * clamp(root.value, 0, 1) - 6px;
+        y: (parent.height - 12px) / 2;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: #ffffff;
+        visible: ta.has-hover || ta.pressed;
+    }
+    ta := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.changed(clamp(self.mouse-x / self.width, 0, 1)); }
+        }
+        moved => {
+            if (self.pressed) { root.changed(clamp(self.mouse-x / self.width, 0, 1)); }
+        }
+    }
+}
+
+component CtrlBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> on: false;
+    in property <length> size: 36px;
+    callback clicked();
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: ta.has-hover ? #ffffff1a : transparent;
+    Text {
+        text: root.label;
+        color: root.on ? #a78bfa : #eceef4;
+        font-size: 15px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component AppWindow inherits Window {
+    title: "Ambient Sound Mixer — Music";
+    preferred-width: 1180px;
+    preferred-height: 700px;
+    min-width: 860px;
+    min-height: 560px;
+    background: #08090d;
+    default-font-size: 13px;
+
+    in property <[TrackItem]> queue;
+    in property <[TrackItem]> results;
+    in property <[ListItem]> playlists;
+    in-out property <int> tab: 0;
+    in property <image> bg;
+    in property <bool> has-bg;
+    in property <Slide> s-m2;
+    in property <Slide> s-m1;
+    in property <Slide> s-c;
+    in property <Slide> s-p1;
+    in property <Slide> s-p2;
+    in property <bool> playing;
+    in property <string> now-title;
+    in property <string> now-artist;
+    in property <string> time-text;
+    in property <float> progress;
+    in property <float> volume;
+    in property <string> repeat-text;
+    in property <bool> liked;
+    in property <string> note;
+    in property <string> empty-hint;
+    in property <bool> th;
+
+    callback play-index(int);
+    callback play-result(int);
+    callback add-result(int);
+    callback toggle-play();
+    callback next();
+    callback prev();
+    callback seek(float);
+    callback set-volume(float);
+    callback cycle-repeat();
+    callback toggle-like();
+    callback shuffle();
+    callback clear-queue();
+    callback save-queue();
+    callback load-playlist(int);
+    callback delete-playlist(int);
+    callback search(string);
+    callback trending();
+    callback pick-files();
+    callback pick-bg();
+    callback reset-bg();
+    callback open-mixer();
+    callback jump(int);
+
+    // Blurred background: a tiny image scaled up by the smooth filter looks like a heavy blur.
+    Image {
+        width: root.width;
+        height: root.height;
+        source: root.bg;
+        image-fit: cover;
+        visible: root.has-bg;
+    }
+    Rectangle {
+        background: root.has-bg ? #080910b0 : transparent;
+    }
+
+    // ---- top bar ----
+    Rectangle {
+        y: 0px;
+        height: 46px;
+        width: root.width;
+        Text { x: 18px; text: "♪  Ambient Sound Mixer"; color: #eceef4; font-size: 14px; font-weight: 700; vertical-alignment: center; height: parent.height; }
+        HorizontalLayout {
+            x: root.width - self.preferred-width - 16px;
+            y: 10px;
+            height: 28px;
+            spacing: 8px;
+            Chip { label: root.th ? "เครื่องเล่นเพลง" : "Music player"; active: true; }
+            Chip { label: root.th ? "เสียงบรรยากาศ" : "Ambient mixer"; clicked => { root.open-mixer(); } }
+        }
+    }
+
+    // ---- queue panel ----
+    Rectangle {
+        x: 14px;
+        y: 52px;
+        width: 310px;
+        height: root.height - 52px - 108px;
+        border-radius: 18px;
+        background: #0a0b10c8;
+        border-width: 1px;
+        border-color: #ffffff14;
+        clip: true;
+
+        Text { x: 16px; y: 14px; text: root.th ? "เพลย์ลิสต์ / คิว" : "Playlists / Queue"; color: #ffffff; font-size: 15px; font-weight: 800; }
+        Rectangle {
+            x: parent.width - 16px - self.width;
+            y: 12px;
+            width: sh.preferred-width + 20px;
+            height: 26px;
+            border-radius: 8px;
+            background: sh-ta.has-hover ? #ffffff1c : #ffffff10;
+            sh := Text { text: root.th ? "สุ่ม" : "Shuffle"; color: #eceef4; font-size: 12px; x: 10px; vertical-alignment: center; height: parent.height; }
+            sh-ta := TouchArea { clicked => { root.shuffle(); } }
+        }
+        HorizontalLayout {
+            x: 14px;
+            y: 46px;
+            height: 28px;
+            spacing: 6px;
+            alignment: start;
+            Chip { label: root.th ? "คิวปัจจุบัน" : "Current queue"; active: root.tab == 0; clicked => { root.tab = 0; } }
+            Chip { label: root.th ? "เพลย์ลิสต์" : "Playlists"; active: root.tab == 1; clicked => { root.tab = 1; } }
+            Chip { label: root.th ? "คลังเพลง" : "Library"; active: root.tab == 2; clicked => { root.tab = 2; } }
+        }
+
+        // tab 0: queue
+        if root.tab == 0: Rectangle {
+            y: 84px;
+            height: parent.height - 84px;
+            HorizontalLayout {
+                x: 14px;
+                y: 0px;
+                height: 26px;
+                spacing: 6px;
+                alignment: start;
+                SmallBtn { label: root.repeat-text; clicked => { root.cycle-repeat(); } }
+                SmallBtn { label: root.th ? "บันทึกคิว" : "Save queue"; enabled: root.queue.length > 0; clicked => { root.save-queue(); } }
+                SmallBtn { label: root.th ? "ล้าง" : "Clear"; enabled: root.queue.length > 0; clicked => { root.clear-queue(); } }
+            }
+            Flickable {
+                y: 34px;
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height - 40px;
+                content-height: max(self.height, root.queue.length * 60px);
+                for item[i] in root.queue: Row {
+                    y: i * 60px;
+                    width: parent.width;
+                    item: item;
+                    play => { root.play-index(i); }
+                }
+                if root.queue.length == 0: Text {
+                    y: 6px;
+                    width: parent.width;
+                    wrap: word-wrap;
+                    text: root.th ? "คิวว่าง เพิ่มเพลงจากคลังเพลงได้เลย" : "The queue is empty. Add songs from the Library.";
+                    color: #8a8fa3;
+                    font-size: 12px;
+                }
+            }
+        }
+
+        // tab 1: playlists
+        if root.tab == 1: Flickable {
+            y: 84px;
+            x: 10px;
+            width: parent.width - 20px;
+            height: parent.height - 90px;
+            content-height: max(self.height, root.playlists.length * 60px);
+            for p[i] in root.playlists: Rectangle {
+                y: i * 60px;
+                height: 54px;
+                width: parent.width;
+                border-radius: 12px;
+                background: #00000073;
+                border-width: 1px;
+                border-color: #ffffff12;
+                TouchArea { width: parent.width - 44px; clicked => { root.load-playlist(i); } }
+                Text { x: 14px; y: 10px; text: p.name; color: #eceef4; font-size: 13px; font-weight: 700; width: parent.width - 70px; overflow: elide; }
+                Text { x: 14px; y: 30px; text: p.count + (root.th ? " เพลง · แตะเพื่อเล่น" : " songs · tap to play"); color: #8a8fa3; font-size: 11px; }
+                Rectangle {
+                    x: parent.width - 38px;
+                    y: 12px;
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 15px;
+                    background: del.has-hover ? #ffffff22 : transparent;
+                    Text { text: "✕"; color: #a8adc0; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                    del := TouchArea { clicked => { root.delete-playlist(i); } }
+                }
+            }
+            if root.playlists.length == 0: Text {
+                width: parent.width;
+                wrap: word-wrap;
+                text: root.th ? "ยังไม่มีเพลย์ลิสต์ที่บันทึก" : "No saved playlists yet.";
+                color: #8a8fa3;
+                font-size: 12px;
+            }
+        }
+
+        // tab 2: library (Audius + local files)
+        if root.tab == 2: Rectangle {
+            y: 84px;
+            height: parent.height - 84px;
+            Rectangle {
+                x: 14px;
+                width: parent.width - 28px;
+                height: 32px;
+                border-radius: 10px;
+                background: #00000073;
+                border-width: 1px;
+                border-color: #ffffff14;
+                q := TextInput {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    color: #eceef4;
+                    font-size: 13px;
+                    single-line: true;
+                    accepted => { root.search(self.text); }
+                }
+                if q.text == "": Text {
+                    x: 10px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: root.th ? "ค้นหาใน Audius (ฟรี ไร้โฆษณา)…" : "Search Audius (free, no ads)…";
+                    color: #8a8fa3;
+                    font-size: 12px;
+                }
+            }
+            HorizontalLayout {
+                x: 14px;
+                y: 40px;
+                height: 26px;
+                spacing: 6px;
+                alignment: start;
+                SmallBtn { label: root.th ? "เพิ่มไฟล์ในเครื่อง" : "Add local files"; clicked => { root.pick-files(); } }
+                SmallBtn { label: root.th ? "มาแรง" : "Trending"; clicked => { root.trending(); } }
+            }
+            Flickable {
+                y: 74px;
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height - 80px;
+                content-height: max(self.height, root.results.length * 60px);
+                for item[i] in root.results: Row {
+                    y: i * 60px;
+                    width: parent.width;
+                    item: item;
+                    addable: true;
+                    play => { root.play-result(i); }
+                    add => { root.add-result(i); }
+                }
+                if root.results.length == 0: Text {
+                    width: parent.width;
+                    wrap: word-wrap;
+                    text: root.note;
+                    color: #8a8fa3;
+                    font-size: 12px;
+                }
+            }
+        }
+    }
+
+    // ---- centre: songs slider ----
+    Rectangle {
+        x: 338px;
+        y: 52px;
+        width: root.width - 338px - 14px;
+        height: root.height - 52px - 108px;
+        if root.s-c.valid: Rectangle {
+            SlideCard { slide: root.s-m2; x: parent.width / 2 - 190px - 400px; y: parent.height / 2 - 55px; width: 200px; height: 110px; opacity: 0.25; clicked => { root.jump(-2); } }
+            SlideCard { slide: root.s-p2; x: parent.width / 2 - 10px + 200px; y: parent.height / 2 - 55px; width: 200px; height: 110px; opacity: 0.25; clicked => { root.jump(2); } }
+            SlideCard { slide: root.s-m1; x: parent.width / 2 - 190px - 230px; y: parent.height / 2 - 68px; width: 260px; height: 136px; opacity: 0.55; clicked => { root.jump(-1); } }
+            SlideCard { slide: root.s-p1; x: parent.width / 2 - 70px + 230px; y: parent.height / 2 - 68px; width: 260px; height: 136px; opacity: 0.55; clicked => { root.jump(1); } }
+            SlideCard {
+                slide: root.s-c;
+                main: true;
+                x: parent.width / 2 - 190px;
+                y: parent.height / 2 - 85px;
+                width: 380px;
+                height: 170px;
+                clicked => { root.toggle-play(); }
+            }
+        }
+        if !root.s-c.valid: Text {
+            text: root.th ? "ยังไม่มีเพลงที่เล่น" : "Nothing playing";
+            color: #8a8fa3;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        // background picker
+        Rectangle {
+            x: parent.width - 52px;
+            y: parent.height - 48px;
+            width: 40px;
+            height: 40px;
+            border-radius: 20px;
+            background: #0a0b10b8;
+            border-width: 1px;
+            border-color: #ffffff24;
+            Text { text: "🖼"; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; color: #eceef4; }
+            TouchArea { clicked => { root.pick-bg(); } }
+        }
+        if root.has-bg: Rectangle {
+            x: parent.width - 52px - 8px - self.width;
+            y: parent.height - 42px;
+            width: rb.preferred-width + 20px;
+            height: 28px;
+            border-radius: 8px;
+            background: #0a0b10b8;
+            rb := Text { text: root.th ? "ตามเพลง" : "Follow the song"; color: #eceef4; font-size: 12px; x: 10px; vertical-alignment: center; height: parent.height; }
+            TouchArea { clicked => { root.reset-bg(); } }
+        }
+    }
+
+    // ---- bottom bar ----
+    Rectangle {
+        x: 14px;
+        y: root.height - 96px;
+        width: root.width - 28px;
+        height: 84px;
+        border-radius: 42px;
+        background: #0a0b10c8;
+        border-width: 1px;
+        border-color: #ffffff14;
+        clip: true;
+
+        Bar {
+            x: 30px;
+            y: 6px;
+            width: parent.width - 60px;
+            value: root.progress;
+            changed(v) => { root.seek(v); }
+        }
+        Text {
+            x: 26px;
+            y: 30px;
+            width: parent.width * 0.3;
+            text: root.now-title;
+            color: #eceef4;
+            font-size: 13px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        Text {
+            x: 26px;
+            y: 50px;
+            width: parent.width * 0.3;
+            text: root.now-artist;
+            color: #8a8fa3;
+            font-size: 11px;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            x: (parent.width - self.preferred-width) / 2;
+            y: 24px;
+            height: 48px;
+            spacing: 8px;
+            alignment: center;
+            CtrlBtn { label: root.liked ? "♥" : "♡"; on: root.liked; y: 6px; clicked => { root.toggle-like(); } }
+            CtrlBtn { label: "⏮"; y: 6px; clicked => { root.prev(); } }
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                border-radius: 24px;
+                background: pp.has-hover ? #ffffff30 : #ffffff1c;
+                border-width: 1px;
+                border-color: #ffffff30;
+                // play / pause glyph drawn as shapes (no font dependency)
+                if !root.playing: Path {
+                    x: 18px;
+                    y: 15px;
+                    width: 16px;
+                    height: 18px;
+                    commands: "M 0 0 L 16 9 L 0 18 Z";
+                    fill: #ffffff;
+                }
+                if root.playing: Rectangle { x: 16px; y: 15px; width: 6px; height: 18px; background: #ffffff; border-radius: 1px; }
+                if root.playing: Rectangle { x: 27px; y: 15px; width: 6px; height: 18px; background: #ffffff; border-radius: 1px; }
+                pp := TouchArea { clicked => { root.toggle-play(); } }
+            }
+            CtrlBtn { label: "⏭"; y: 6px; clicked => { root.next(); } }
+        }
+        Text {
+            x: parent.width - 330px;
+            y: 33px;
+            width: 110px;
+            text: root.time-text;
+            color: #8a8fa3;
+            font-size: 12px;
+            horizontal-alignment: right;
+        }
+        Text { x: parent.width - 212px; y: 33px; text: "🔊"; color: #8a8fa3; font-size: 13px; }
+        Bar {
+            x: parent.width - 186px;
+            y: 33px;
+            width: 150px;
+            value: root.volume;
+            changed(v) => { root.set-volume(v); }
+        }
+    }
+}
+
