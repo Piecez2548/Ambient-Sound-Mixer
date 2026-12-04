@@ -47,11 +47,62 @@ export function cleanChannel(c: string) {
   return c.replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').replace(/\s*Official$/i, '').trim();
 }
 
-/** "ARTIST - Song (Official MV)" -> { title: "Song", artist: "ARTIST" }; else the channel is the artist. */
+// Words that mark a bracket or a "| …" tail as a note about the video, not part of the song name.
+const NOTE =
+  /official|\bm\/?v\b|music\s*video|visuali[sz]er|lyric|audio|version|ver\.|session|\bprod\b|cover|\blive\b|remaster|medley|mashup|studio|original by|teaser|performance|#|\bmv\b/i;
+
+/** Takes the notes off a video title: 【…】「…」[…] groups, "(Official MV)", "| LIVE SESSION", "@handles", "PROD. …". */
+function stripNotes(raw: string) {
+  let t = raw
+    .replace(/【[^】]*】|「[^」]*」|『[^』]*』|\[[^\]]*\]/g, ' ')
+    .replace(/\(([^()]*)\)/g, (m, inner: string) => (NOTE.test(inner) ? ' ' : m))
+    .replace(/(^|\s)@\S+/g, ' ')
+    .replace(/\s+prod(?:\.\s*|\s+)\S.*$/i, '');
+  // "Song - Artist | OFFICIAL MV": the part after the bar is a note. "Artist | Song" (no dash): a separator.
+  const parts = t.split(/\s+[|｜]\s+/);
+  if (parts.length > 1) {
+    const rest = parts.slice(1).join(' ');
+    t = / [-–—] /.test(parts[0]) || NOTE.test(rest) ? parts[0] : `${parts[0]} - ${parts[1]}`;
+  }
+  return t.replace(NOISE, ' ').replace(/\s{2,}/g, ' ').replace(/[\s\-–—|]+$/, '').trim();
+}
+
+/** For comparing a name with a channel name: lower case, letters only, no "official", "band"… */
+function squash(s: string) {
+  return s
+    .toLowerCase()
+    .replace(/\s*-\s*topic$/, '')
+    .replace(/official|vevo|music|records?|band|label|channel|entertainment|\btv\b/g, '')
+    .replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+/** Does this side of "A - B" name the channel's artist? Compares the whole side and its first name ("A feat. B", "A x B"). */
+function isChannel(side: string, channel: string) {
+  const c = squash(channel);
+  if (c.length < 2) return false;
+  const names = [side, side.split(/\s+(?:feat\.?|ft\.?|x|&|×)\s+/i)[0]].map(squash).filter((n) => n.length >= 2);
+  return names.some((n) => c.includes(n) || n.includes(c));
+}
+
+const THAI = /[฀-๿຀-໿]/; // Thai and Lao script
+
+/**
+ * A YouTube music video title as { title, artist }. International videos say "Artist - Song", Thai
+ * ones usually "Song - Artist": the side matching the channel is the artist; failing that, a title
+ * starting in Thai script reads "Song - Artist". Without a dash, the channel is the artist.
+ */
 export function splitTitle(raw: string, channel: string) {
-  const t = raw.replace(NOISE, '').replace(/\s{2,}/g, ' ').trim();
-  const m = /^(.{1,60}?)\s+[-–—|]\s+(.+)$/.exec(t);
-  if (m) return { artist: m[1].trim(), title: m[2].replace(/^["“]|["”]$/g, '').trim() };
+  const t = stripNotes(raw) || raw.trim();
+  const m = /^(.{1,80}?)\s+[-–—]\s+(.+)$/.exec(t);
+  const unquote = (s: string) => s.replace(/^["“'‘]|["”'’]$/g, '').trim();
+  if (m) {
+    const [a, b] = [m[1].trim(), m[2].trim()];
+    const leftIsArtist = isChannel(a, channel) ? true : isChannel(b, channel) ? false : !THAI.test(a.charAt(0));
+    return leftIsArtist ? { artist: a, title: unquote(b) } : { artist: b, title: unquote(a) };
+  }
+  // ARTIST 'Song'
+  const q = /^(.+?)\s+['‘"“](.+)['’"”]$/.exec(t);
+  if (q) return { artist: q[1].trim(), title: q[2].trim() };
   return { artist: cleanChannel(channel), title: t };
 }
 

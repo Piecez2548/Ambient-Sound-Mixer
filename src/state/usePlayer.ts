@@ -94,13 +94,18 @@ export function usePlayer() {
   // reload it) or go on to the next one.
   const repeatRef = useRef(repeat);
   repeatRef.current = repeat;
+  const atEndRef = useRef(false);
+  atEndRef.current = index >= queue.length - 1;
+  const currentIdRef = useRef<string | undefined>(undefined);
+  currentIdRef.current = queue[index]?.videoId;
   const songEnded = useCallback(() => {
+    // Last song with repeat off: the queue is over, so show Play (pressing it starts the song again).
+    if (repeatRef.current === 'off' && atEndRef.current) return setPlaying(false);
     if (repeatRef.current !== 'one') return nextRef.current(true);
     if (videoLoaded.current) {
-      void getPlayer().then((p) => {
-        p.seekTo(0, true);
-        p.playVideo();
-      });
+      // Reload rather than seekTo(0): seeking a finished video reports "paused" and would stop.
+      const id = currentIdRef.current;
+      if (id) void getPlayer().then((p) => p.loadVideoById(id));
     } else if (audio.current) {
       audio.current.currentTime = 0;
       void audio.current.play().catch(() => setPlaying(false));
@@ -218,7 +223,14 @@ export function usePlayer() {
   useEffect(() => {
     if (!current || current.query) return;
     if (current.videoId) {
-      void getPlayer().then((p) => (playing ? p.playVideo() : p.pauseVideo()));
+      void getPlayer().then((p) => {
+        if (!playing) return p.pauseVideo();
+        // After the queue ran out the video sits at its end; Play starts it over. (Reloading, not
+        // seekTo: seeking a finished video reports "paused", which would stop the player again.)
+        const d = p.getDuration();
+        if (p.getPlayerState() === YT_ENDED || (d > 0 && d - p.getCurrentTime() < 1)) p.loadVideoById(current.videoId!);
+        else p.playVideo();
+      });
     } else if (audio.current && current.url) {
       if (playing) void audio.current.play().catch(() => setPlaying(false));
       else audio.current.pause();
