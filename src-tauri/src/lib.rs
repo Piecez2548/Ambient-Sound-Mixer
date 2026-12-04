@@ -11,7 +11,8 @@ use tauri::{
     image::Image,
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
@@ -32,6 +33,8 @@ struct Inner {
     asking: bool,
     update_version: Option<String>,
     update: Option<(tauri_plugin_updater::Update, Vec<u8>)>,
+    /// Window size, place and maximised state from before the mini player.
+    mini_restore: Option<(PhysicalSize<u32>, PhysicalPosition<i32>, bool)>,
 }
 struct Shared(Mutex<Inner>);
 
@@ -385,6 +388,52 @@ fn install_update(app: AppHandle) {
     install_update_inner(&app);
 }
 
+/// Mini player: the window becomes a small bar that stays on top (bottom-right of the screen),
+/// and goes back to its old size, place and maximised state afterwards.
+#[tauri::command]
+fn set_mini(app: AppHandle, state: State<Shared>, on: bool) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    if on {
+        if state.0.lock().unwrap().mini_restore.is_none() {
+            if let (Ok(size), Ok(pos)) = (w.inner_size(), w.outer_position()) {
+                let maximized = w.is_maximized().unwrap_or(false);
+                state.0.lock().unwrap().mini_restore = Some((size, pos, maximized));
+            }
+        }
+        let _ = w.unmaximize();
+        let _ = w.set_min_size(Some(LogicalSize::new(MINI.0 * 0.75, MINI.1)));
+        let _ = w.set_size(LogicalSize::new(MINI.0, MINI.1));
+        if let Ok(Some(m)) = w.current_monitor() {
+            let scale = m.scale_factor();
+            let area = m.work_area();
+            let (mw, mh) = ((MINI.0 * scale) as i32, (MINI.1 * scale) as i32);
+            let margin = (16.0 * scale) as i32;
+            let x = area.position.x + area.size.width as i32 - mw - margin;
+            let y = area.position.y + area.size.height as i32 - mh - margin;
+            let _ = w.set_position(PhysicalPosition::new(x, y));
+        }
+        let _ = w.set_always_on_top(true);
+    } else {
+        let _ = w.set_always_on_top(false);
+        let _ = w.set_min_size(Some(LogicalSize::new(900.0, 600.0)));
+        match state.0.lock().unwrap().mini_restore.take() {
+            Some((size, pos, maximized)) => {
+                let _ = w.set_size(size);
+                let _ = w.set_position(pos);
+                if maximized {
+                    let _ = w.maximize();
+                }
+            }
+            None => {
+                let _ = w.set_size(LogicalSize::new(1280.0, 800.0));
+                let _ = w.center();
+            }
+        }
+    }
+}
+/// Mini player window size (logical pixels).
+const MINI: (f64, f64) = (480.0, 124.0);
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let hidden = std::env::args().any(|a| a == "--hidden");
@@ -410,7 +459,8 @@ pub fn run() {
             take_electron_storage,
             finish_electron_migration,
             get_system_volume,
-            set_system_volume
+            set_system_volume,
+            set_mini
         ])
         .setup(move |app| {
             let handle = app.handle().clone();

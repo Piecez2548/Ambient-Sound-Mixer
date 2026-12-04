@@ -2732,6 +2732,103 @@ a {
   gap: 14px;
   margin-bottom: 18px;
 }
+/* ---- settings menu groups, sleep timer badge ---- */
+.menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 6px;
+}
+.menu-group > small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.menu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.bg-menu .menu-chips .btn-small {
+  padding: 4px 8px;
+}
+.sleep-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(14, 15, 20, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--accent-2);
+}
+
+/* ---- mini player: the window is a small always-on-top bar ---- */
+html.mini .titlebar,
+html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
+  display: none !important;
+}
+.mini-player {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  user-select: none;
+}
+.mini-art {
+  flex: none;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  overflow: hidden;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.06);
+}
+.mini-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mini-main .track-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mini-main .track-text b,
+.mini-main .track-text small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-main .track-text small {
+  color: var(--muted);
+}
+.mini-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.play-btn.small {
+  width: 34px;
+  height: 34px;
+}
+.mini-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.mini-progress i {
+  display: block;
+  height: 100%;
+  background: #fff;
+}
 .artist-link {
   cursor: pointer;
 }

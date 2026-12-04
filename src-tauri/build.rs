@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "finish_electron_migration",
     "get_system_volume",
     "set_system_volume",
+    "set_mini",
 ];
 
 fn main() {

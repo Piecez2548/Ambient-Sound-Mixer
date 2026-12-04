@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Heart, House, ImagePlus, Infinity as InfinityIcon, Keyboard, ListMusic, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
+  Heart, House, ImagePlus, Infinity as InfinityIcon, Keyboard, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
@@ -48,6 +48,31 @@ export function PlayerView({ player }: { player: Player }) {
 
   const [keysHelp, setKeysHelp] = useState(false);
 
+  // Sleep timer: minutes left, refreshed while it runs.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!player.sleep || player.sleep === 'end') return;
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, [player.sleep]);
+  const sleepText = !player.sleep
+    ? ''
+    : player.sleep === 'end'
+      ? x.sleepAtEnd
+      : x.sleepLeft.replace('{m}', String(Math.max(1, Math.ceil((player.sleep.until - now) / 60_000))));
+
+  // Mini player (desktop app only): the window shrinks to a small always-on-top bar.
+  const bridge = (window as any).ambient as { setMini?: (on: boolean) => Promise<unknown> } | undefined;
+  const canMini = Boolean(bridge?.setMini);
+  const [mini, setMiniState] = useState(false);
+  const setMini = (on: boolean) => {
+    setMiniState(on);
+    if (on) setNp(false);
+    document.documentElement.classList.toggle('mini', on);
+    void bridge?.setMini?.(on);
+  };
+
   const open = (v: View) => {
     setView(v);
     mainRef.current?.scrollTo({ top: 0 });
@@ -74,10 +99,11 @@ export function PlayerView({ player }: { player: Player }) {
       else if (e.key === 'ArrowLeft') p.seek(Math.max(p.time - 5, 0));
       else if (e.key === 'ArrowUp') p.setVolume(Math.min(100, p.volume + 5));
       else if (e.key === 'ArrowDown') p.setVolume(Math.max(0, p.volume - 5));
-      else if (e.key.toLowerCase() === 'l' && cur) p.toggleLike(cur);
-      else if (e.key.toLowerCase() === 'r') p.cycleRepeat();
-      else if (e.key === '/') open({ kind: 'search' });
-      else if (e.key === '?') setKeysHelp(true);
+      // Letters by physical key (e.code), so they work with the Thai keyboard layout too.
+      else if (e.code === 'KeyL' && cur) p.toggleLike(cur);
+      else if (e.code === 'KeyR') p.cycleRepeat();
+      else if (e.code === 'Slash' && e.shiftKey) setKeysHelp(true);
+      else if (e.code === 'Slash') open({ kind: 'search' });
       else done = false;
       if (done) e.preventDefault();
     };
@@ -227,6 +253,40 @@ export function PlayerView({ player }: { player: Player }) {
             <button className={`btn-small ${bg ? '' : 'on'}`} onClick={() => (setMenu(false), setBg(null), writeLS('asm:player:bg', null))}>
               <Music size={13} /> {x.bgAuto}
             </button>
+            <div className="menu-group" title={x.fadeNote}>
+              <small>{x.fade}</small>
+              <div className="menu-chips">
+                {[0, 3, 6, 10].map((n) => (
+                  <button key={n} className={`btn-small ${player.fade === n ? 'on' : ''}`} onClick={() => player.setFade(n)}>
+                    {n ? x.sec.replace('{n}', String(n)) : x.off}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="menu-group">
+              <small>
+                {x.sleep}
+                {sleepText && ` · ${sleepText}`}
+              </small>
+              <div className="menu-chips">
+                <button className={`btn-small ${!player.sleep ? 'on' : ''}`} onClick={() => player.setSleep(null)}>
+                  {x.off}
+                </button>
+                {[15, 30, 60].map((m) => (
+                  <button key={m} className="btn-small" onClick={() => player.setSleep({ until: Date.now() + m * 60_000 })}>
+                    {x.min.replace('{n}', String(m))}
+                  </button>
+                ))}
+                <button className={`btn-small ${player.sleep === 'end' ? 'on' : ''}`} onClick={() => player.setSleep('end')}>
+                  {x.sleepEnd}
+                </button>
+              </div>
+            </div>
+            {canMini && (
+              <button className="btn-small" title={x.miniNote} onClick={() => (setMenu(false), setMini(true))}>
+                <PictureInPicture2 size={13} /> {x.mini}
+              </button>
+            )}
             <button
               className={`btn-small ${player.autoplay ? 'on' : ''}`}
               role="switch"
@@ -240,6 +300,11 @@ export function PlayerView({ player }: { player: Player }) {
               <Keyboard size={13} /> {x.shortcuts}
             </button>
           </div>
+        )}
+        {sleepText && !menu && (
+          <span className="sleep-badge" title={x.sleep}>
+            <Moon size={12} /> {sleepText}
+          </span>
         )}
         <button className="icon-btn round" title={x.settings} aria-label={x.settings} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
           <SlidersHorizontal size={17} />
@@ -328,6 +393,37 @@ export function PlayerView({ player }: { player: Player }) {
             open({ kind: 'playlist', id });
           }}
         />
+      )}
+      {mini && (
+        <div className="mini-player" data-tauri-drag-region>
+          {current?.videoId ? <VideoSlot className="mini-art" /> : <Cover track={current ?? undefined} className="mini-art" />}
+          <div className="mini-main" data-tauri-drag-region>
+            <span className="track-text" data-tauri-drag-region>
+              <b data-tauri-drag-region>{current?.title ?? x.nothing}</b>
+              <small data-tauri-drag-region>{player.resolving ? x.finding : current?.artist}</small>
+            </span>
+            <div className="mini-controls">
+              <button className={`icon-btn ${liked ? 'on' : ''}`} onClick={() => current && player.toggleLike(current)} aria-label={liked ? x.unlike : x.like}>
+                <Heart size={16} fill={liked ? 'currentColor' : 'none'} />
+              </button>
+              <button className="icon-btn" onClick={player.prev} aria-label="Previous">
+                <SkipBack size={17} />
+              </button>
+              <button className="play-btn small" onClick={() => player.setPlaying((p) => !p)} aria-label={playing ? x.pause : x.play}>
+                {playing ? <Pause size={18} /> : <Play size={18} />}
+              </button>
+              <button className="icon-btn" onClick={() => player.next()} aria-label="Next">
+                <SkipForward size={17} />
+              </button>
+              <button className="icon-btn" onClick={() => setMini(false)} title={x.miniExit} aria-label={x.miniExit}>
+                <Maximize2 size={15} />
+              </button>
+            </div>
+            <span className="mini-progress">
+              <i style={{ width: `${pct}%` }} />
+            </span>
+          </div>
+        </div>
       )}
       {keysHelp && (
         <Modal title={x.shortcuts} onClose={() => setKeysHelp(false)}>

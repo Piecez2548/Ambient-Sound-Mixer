@@ -65,6 +65,23 @@ export function usePlayer() {
   // Autoplay: when the queue runs out, keep going with similar songs (on by default, as in Spotify).
   const [autoplay, setAutoplay] = useState(() => read('asm:player:autoplay', true));
   useEffect(() => write('asm:player:autoplay', autoplay), [autoplay]);
+  // Fade: seconds over which a song fades in at its start and out at its end (0 = off).
+  const [fade, setFade] = useState(() => read('asm:player:fade', 0));
+  useEffect(() => write('asm:player:fade', fade), [fade]);
+  const fadeRef = useRef(fade);
+  fadeRef.current = fade;
+  // Sleep timer: stop at a time, or when the current song ends.
+  const [sleep, setSleep] = useState<{ until: number } | 'end' | null>(null);
+  const sleepRef = useRef(sleep);
+  sleepRef.current = sleep;
+  useEffect(() => {
+    if (!sleep || sleep === 'end') return;
+    const id = window.setTimeout(() => {
+      setPlaying(false);
+      setSleep(null);
+    }, Math.max(0, sleep.until - Date.now()));
+    return () => window.clearTimeout(id);
+  }, [sleep]);
   const [resolving, setResolving] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
 
@@ -107,6 +124,10 @@ export function usePlayer() {
   const stateRef = useRef({ queue, index, history });
   stateRef.current = { queue, index, history };
   const songEnded = useCallback(() => {
+    if (sleepRef.current === 'end') {
+      setSleep(null);
+      return setPlaying(false);
+    }
     if (repeatRef.current === 'off' && atEndRef.current) {
       // The queue is over. Autoplay (like Spotify's): carry on with similar songs.
       const { queue: q, index: i, history: h } = stateRef.current;
@@ -176,6 +197,14 @@ export function usePlayer() {
     [sys],
   );
   const level = sys ? 100 : volume; // in the app, Windows' volume does the work
+  const levelRef = useRef(level);
+  levelRef.current = level;
+  /** 0–1: how loud at time `t` of a `d`-second song with fading on (rises at the start, falls at the end). */
+  const fadeAt = (t: number, d: number) => {
+    const f = fadeRef.current;
+    if (!f || !d || d < f * 3) return 1;
+    return Math.max(0, Math.min(1, t / f, (d - t) / f));
+  };
 
   // ---------- loading the current track ----------
   useEffect(() => {
@@ -229,7 +258,7 @@ export function usePlayer() {
       a?.removeAttribute('src');
       showVideo(true);
       void getPlayer().then((p) => {
-        p.setVolume(level);
+        p.setVolume(fadeRef.current ? 0 : level); // with fading on, it rises from silence
         if (playingRef.current) p.loadVideoById(t.videoId!);
         else p.cueVideoById(t.videoId!);
       });
@@ -281,11 +310,18 @@ export function usePlayer() {
   useEffect(() => {
     if (!isVideo || !playing) return;
     let endedTicks = 0;
+    let lastVol = -1;
     const id = window.setInterval(() => {
       void getPlayer().then((p) => {
-        setTime(p.getCurrentTime() || 0);
+        const t = p.getCurrentTime() || 0;
+        setTime(t);
         const d = p.getDuration();
         if (d) setDuration(d);
+        const v = Math.round(levelRef.current * fadeAt(t, d));
+        if (v !== lastVol && (fadeRef.current || lastVol >= 0)) {
+          p.setVolume(v);
+          lastVol = v;
+        }
         endedTicks = p.getPlayerState() === YT_ENDED ? endedTicks + 1 : 0;
         if (endedTicks === 3) songEnded();
       });
@@ -296,7 +332,11 @@ export function usePlayer() {
   useEffect(() => {
     const a = audio.current;
     if (!a) return;
-    const onTime = () => setTime(a.currentTime);
+    const onTime = () => {
+      setTime(a.currentTime);
+      const v = (levelRef.current / 100) * fadeAt(a.currentTime, Number.isFinite(a.duration) ? a.duration : 0);
+      if (Math.abs(a.volume - v) > 0.005) a.volume = v;
+    };
     const onMeta = () => setDuration(Number.isFinite(a.duration) ? a.duration : 0);
     const onEnd = () => songEnded();
     const onErr = () => a.getAttribute('src') && nextRef.current(true); // skip tracks that fail to load
@@ -439,10 +479,11 @@ export function usePlayer() {
     () => ({
       queue, index, current, playing, setPlaying, time, duration, volume, setVolume, repeat, cycleRepeat,
       liked, likedTracks, toggleLike, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
-      removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay,
+      removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay, fade, setFade, sleep, setSleep,
     }),
     [queue, index, current, playing, time, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, history, resolving,
-      next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat, autoplay],
+      next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat, autoplay,
+      fade, sleep],
   );
 }
 

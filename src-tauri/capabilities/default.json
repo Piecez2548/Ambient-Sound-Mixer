@@ -19,6 +19,7 @@
     "allow-take-electron-storage",
     "allow-finish-electron-migration",
     "allow-get-system-volume",
-    "allow-set-system-volume"
+    "allow-set-system-volume",
+    "allow-set-mini"
   ]
 }

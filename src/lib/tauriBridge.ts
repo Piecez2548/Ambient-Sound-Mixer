@@ -40,6 +40,8 @@ export async function installTauriBridge(): Promise<void> {
     getSystemVolume: () => invoke<{ volume: number; muted: boolean } | null>('get_system_volume'),
     setSystemVolume: (volume: number) => void invoke('set_system_volume', { volume }),
     onSystemVolume: (cb: (v: { volume: number; muted: boolean }) => void) => on('system-volume', cb),
+    /** Mini player: a small always-on-top window, or back to the normal one. */
+    setMini: (on: boolean) => invoke('set_mini', { on }),
   };
 
   // Links that would open a new window ("Watch on YouTube") go to the system browser.

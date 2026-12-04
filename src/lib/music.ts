@@ -174,7 +174,13 @@ function uniqueSongs(list: Track[]) {
 export async function artistTracks(name: string): Promise<Track[]> {
   const all = uniqueSongs((await youtubeSearch(name)).filter(songLength));
   const want = squash(name);
-  const theirs = all.filter((t) => squash(t.artist).includes(want) || want.includes(squash(primaryArtist(t.artist))));
+  // Credited to them: one of the song's artist names is theirs ("PUN" is not "Big Punisher").
+  const theirs = all.filter((t) =>
+    t.artist
+      .split(/\s+(?:feat\.?|ft\.?|featuring|x|×|&)\s+|,\s*|\s+-\s+/i)
+      .map(squash)
+      .some((a) => a === want || (want.length >= 4 && a.length >= 4 && (a.startsWith(want) || want.startsWith(a)))),
+  );
   return theirs.length >= 3 ? theirs : all;
 }
 
