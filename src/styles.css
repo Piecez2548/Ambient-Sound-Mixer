@@ -2732,6 +2732,39 @@ a {
   gap: 14px;
   margin-bottom: 18px;
 }
+.artist-link {
+  cursor: pointer;
+}
+.artist-link:hover,
+.artist-link:focus-visible {
+  text-decoration: underline;
+  color: #fff;
+}
+.keys-list {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.keys-list div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.keys-list dt {
+  min-width: 96px;
+}
+.keys-list dd {
+  margin: 0;
+}
+.keys-list kbd {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  font: 600 12px/1.4 inherit;
+  font-family: inherit;
+}
 .pl-empty {
   display: flex;
   flex-direction: column;

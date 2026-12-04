@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { primaryArtist } from '../../lib/music';
 import { Check, GripVertical, Heart, ListEnd, ListPlus, ListStart, MoreHorizontal, Music, Plus, Trash2 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { Player, Track } from '../../state/usePlayer';
@@ -10,6 +11,13 @@ const EN = {
   liked: 'Liked Songs', likedEmpty: 'Songs you like appear here. Tap the heart on any song.', recent: 'Recently played',
   likedEmptyTitle: 'Songs you like will appear here', listEmptyTitle: 'This playlist is empty',
   listEmpty: 'Find songs, then use ⋯ → Add to playlist.', findSongs: 'Find songs', browseHome: 'Browse popular songs',
+  on: 'On', off: 'Off', autoplay: 'Autoplay', autoplayNote: 'When the queue ends, keep playing similar songs', artist: 'Artist',
+  artistLoading: 'Finding songs by this artist…', artistNone: 'No songs found for this artist.', openArtist: 'Go to artist',
+  shortcuts: 'Keyboard shortcuts',
+  keys: [
+    ['Space', 'Play / pause'], ['Ctrl + →', 'Next song'], ['Ctrl + ←', 'Previous song'], ['→ / ←', 'Forward / back 5 seconds'],
+    ['↑ / ↓', 'Volume up / down'], ['L', 'Like the song'], ['R', 'Repeat mode'], ['/', 'Search'], ['?', 'This list'],
+  ] as [string, string][],
   chart: 'Popular in Thailand', chartNote: 'Top music videos on YouTube in Thailand', audiusTrending: 'Trending on Audius',
   yourPlaylists: 'Your playlists', greeting: ['Good morning', 'Good afternoon', 'Good evening'],
   searchPlaceholder: 'What do you want to listen to?', all: 'All', youtube: 'YouTube', audius: 'Audius',
@@ -44,6 +52,13 @@ const TH: Text = {
   liked: 'เพลงที่ถูกใจ', likedEmpty: 'กดรูปหัวใจที่เพลงไหนก็ได้ เพลงนั้นจะมาอยู่ตรงนี้', recent: 'เล่นล่าสุด',
   likedEmptyTitle: 'เพลงที่คุณถูกใจจะมาอยู่ตรงนี้', listEmptyTitle: 'เพลย์ลิสต์นี้ยังไม่มีเพลง',
   listEmpty: 'ค้นหาเพลง แล้วกด ⋯ → เพิ่มลงเพลย์ลิสต์', findSongs: 'ค้นหาเพลง', browseHome: 'ดูเพลงยอดนิยม',
+  on: 'เปิด', off: 'ปิด', autoplay: 'เล่นอัตโนมัติ', autoplayNote: 'พอคิวหมด เล่นเพลงแนวเดียวกันต่อให้เอง', artist: 'ศิลปิน',
+  artistLoading: 'กำลังหาเพลงของศิลปินนี้…', artistNone: 'ไม่พบเพลงของศิลปินนี้', openArtist: 'ไปที่หน้าศิลปิน',
+  shortcuts: 'ปุ่มลัด',
+  keys: [
+    ['Space', 'เล่น / หยุด'], ['Ctrl + →', 'เพลงถัดไป'], ['Ctrl + ←', 'เพลงก่อนหน้า'], ['→ / ←', 'เดินหน้า / ถอยหลัง 5 วินาที'],
+    ['↑ / ↓', 'เพิ่ม / ลดเสียง'], ['L', 'ถูกใจเพลงนี้'], ['R', 'โหมดเล่นซ้ำ'], ['/', 'ค้นหา'], ['?', 'ดูรายการนี้'],
+  ],
   chart: 'ยอดนิยมในไทย', chartNote: 'มิวสิกวิดีโอยอดนิยมบน YouTube ในประเทศไทย', audiusTrending: 'มาแรงบน Audius',
   yourPlaylists: 'เพลย์ลิสต์ของคุณ', greeting: ['สวัสดีตอนเช้า', 'สวัสดีตอนบ่าย', 'สวัสดีตอนเย็น'],
   searchPlaceholder: 'อยากฟังเพลงอะไร?', all: 'ทั้งหมด', youtube: 'YouTube', audius: 'Audius',
@@ -75,6 +90,37 @@ const TH: Text = {
 export function useText(): Text {
   const { lang } = useI18n();
   return lang === 'th' ? TH : EN;
+}
+
+// ---------- artist links ----------
+/** Opens an artist's page; provided by the player view so every song list can link to artists. */
+export const OpenArtist = createContext<((name: string) => void) | null>(null);
+
+/** An artist credit ("A feat. B") whose main name links to the artist page. */
+export function ArtistName({ artist }: { artist: string }) {
+  const openArtist = useContext(OpenArtist);
+  const x = useText();
+  const main = primaryArtist(artist);
+  if (!openArtist || !main || main === '—') return <>{artist}</>;
+  const rest = artist.slice(artist.indexOf(main) + main.length);
+  return (
+    <>
+      <span
+        className="artist-link"
+        role="link"
+        tabIndex={0}
+        title={x.openArtist}
+        onClick={(e) => {
+          e.stopPropagation();
+          openArtist(main);
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && (e.stopPropagation(), openArtist(main))}
+      >
+        {main}
+      </span>
+      {rest}
+    </>
+  );
 }
 
 // ---------- small helpers ----------
@@ -252,7 +298,7 @@ export function SongRow({
         <span className="track-text">
           <b>{track.title}</b>
           <small>
-            {track.artist}
+            {track.source === 'File' || track.source === 'MP3' ? track.artist : <ArtistName artist={track.artist} />}
             {showSource && <span className={`src src-${track.source.toLowerCase()}`}>{track.source === 'File' || track.source === 'MP3' ? x.localFile : track.source}</span>}
           </small>
         </span>

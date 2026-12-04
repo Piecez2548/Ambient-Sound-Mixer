@@ -5,7 +5,7 @@ import { lookupTrack, MusicError, parsePlaylistCsv, parseSongList, spotifyImport
 import { registerSlot } from '../../lib/videoHost';
 import type { Player, Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
-import { Cover, LikedArt, Mosaic, SongRow, useText } from './common';
+import { ArtistName, Cover, LikedArt, Mosaic, SongRow, useText } from './common';
 import type { View } from './pages';
 import { Modal } from '../Modal';
 
@@ -341,7 +341,7 @@ export function NowPlayingOverlay({ player, library, onClose }: { player: Player
       <div className="np-left">
         {t?.videoId ? <VideoSlot className="np-video" /> : <Cover track={t ?? undefined} className="np-cover" />}
         <h2>{t?.title ?? x.nothing}</h2>
-        <p>{t?.artist}</p>
+        <p>{t && t.source !== 'File' ? <ArtistName artist={t.artist} /> : t?.artist}</p>
         {player.resolving && <p className="hint">{x.finding}</p>}
       </div>
       <div className="np-lyrics">

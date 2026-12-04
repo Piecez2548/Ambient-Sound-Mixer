@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Download, FolderOpen, Heart, Music, Pencil, Search, Shuffle, Trash2 } from 'lucide-react';
 import { audiusSearch, audiusTrending } from '../../lib/audius';
-import { MusicError, youtubeChart, youtubeSearch } from '../../lib/music';
+import { artistTracks, MusicError, youtubeChart, youtubeSearch } from '../../lib/music';
 import type { Player, Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
-import { Card, Cover, LikedArt, Mosaic, PlayGlyph, SongRow, useText } from './common';
+import { ArtistName, Card, Cover, LikedArt, Mosaic, PlayGlyph, SongRow, useText } from './common';
 
 export type View =
   | { kind: 'now' }
   | { kind: 'home' }
   | { kind: 'search' }
   | { kind: 'playlist'; id: string } // 'liked' = Liked Songs
-  | { kind: 'list'; title: string; note?: string; tracks: Track[] };
+  | { kind: 'list'; title: string; note?: string; tracks: Track[] }
+  | { kind: 'artist'; name: string };
 
 interface PageProps {
   player: Player;
@@ -206,7 +207,7 @@ export function SearchPage({ player, library, onImport, onFiles }: PageProps & {
               <Cover track={top} className="top-cover" />
               <b>{top.title}</b>
               <small>
-                {top.artist} <span className={`src src-${top.source.toLowerCase()}`}>{top.source}</span>
+                <ArtistName artist={top.artist} /> <span className={`src src-${top.source.toLowerCase()}`}>{top.source}</span>
               </small>
               <button className="card-play" aria-label={x.play} onClick={(e) => (e.stopPropagation(), player.playTrack(top, songs))}>
                 <PlayGlyph />
@@ -231,6 +232,40 @@ export function SearchPage({ player, library, onImport, onFiles }: PageProps & {
       )}
     </div>
   );
+}
+
+// ---------- Artist ----------
+const artistCache = new Map<string, Track[]>();
+
+/** An artist's songs (from a YouTube search for the name), shown like a playlist. */
+export function ArtistPage({ player, library, open, name }: PageProps & { name: string }) {
+  const x = useText();
+  const [tracks, setTracks] = useState<Track[] | null>(artistCache.get(name) ?? null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setErr(null);
+    setTracks(artistCache.get(name) ?? null);
+    if (!artistCache.has(name)) {
+      artistTracks(name)
+        .then((t) => {
+          artistCache.set(name, t);
+          if (live) setTracks(t);
+        })
+        .catch((e: unknown) => {
+          if (live) {
+            setTracks([]);
+            setErr(e instanceof MusicError ? e.message : String(e));
+          }
+        });
+    }
+    return () => {
+      live = false;
+    };
+  }, [name]);
+  if (!tracks) return <p className="hint page">{x.artistLoading}</p>;
+  if (!tracks.length) return <p className="hint page">{err ? x.ytError.replace('{e}', err) : x.artistNone}</p>;
+  return <PlaylistPage player={player} library={library} open={open} view={{ kind: 'list', title: name, note: x.artist, tracks }} />;
 }
 
 // ---------- Playlist / Liked Songs / a list from Home ----------

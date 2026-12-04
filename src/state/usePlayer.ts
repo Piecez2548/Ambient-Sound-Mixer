@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { resolveLookup } from '../lib/music';
+import { resolveLookup, similarTracks, songKey } from '../lib/music';
 import { getPlayer, setVideoEvents, setVideoPlaying, showVideo } from '../lib/videoHost';
 
 export interface Track {
@@ -62,6 +62,9 @@ export function usePlayer() {
   // Liked Songs keeps whole tracks (so it works as a playlist). Older versions kept only ids.
   const [likedTracks, setLikedTracks] = useState<Track[]>(() => read<Track[]>('asm:player:likedTracks', []));
   const [history, setHistory] = useState<Track[]>(() => read<Track[]>('asm:player:history', []));
+  // Autoplay: when the queue runs out, keep going with similar songs (on by default, as in Spotify).
+  const [autoplay, setAutoplay] = useState(() => read('asm:player:autoplay', true));
+  useEffect(() => write('asm:player:autoplay', autoplay), [autoplay]);
   const [resolving, setResolving] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
 
@@ -98,9 +101,37 @@ export function usePlayer() {
   atEndRef.current = index >= queue.length - 1;
   const currentIdRef = useRef<string | undefined>(undefined);
   currentIdRef.current = queue[index]?.videoId;
+  const fetchingMore = useRef(false);
+  const autoplayRef = useRef(autoplay);
+  autoplayRef.current = autoplay;
+  const stateRef = useRef({ queue, index, history });
+  stateRef.current = { queue, index, history };
   const songEnded = useCallback(() => {
-    // Last song with repeat off: the queue is over, so show Play (pressing it starts the song again).
-    if (repeatRef.current === 'off' && atEndRef.current) return setPlaying(false);
+    if (repeatRef.current === 'off' && atEndRef.current) {
+      // The queue is over. Autoplay (like Spotify's): carry on with similar songs.
+      const { queue: q, index: i, history: h } = stateRef.current;
+      const last = q[i];
+      if (!autoplayRef.current || !last) return setPlaying(false);
+      // The "ended" event and the ended-video check can both report the same end.
+      if (fetchingMore.current) return;
+      fetchingMore.current = true;
+      setResolving(true);
+      const skip = new Set(
+        [...q, ...h].flatMap((t) => [t.id, `title:${songKey(t.title)}`, ...(t.videoId ? [`yt:${t.videoId}`] : [])]),
+      );
+      void similarTracks(last, skip)
+        .then((more) => {
+          if (!more.length) return setPlaying(false);
+          setQueue((cur) => [...cur, ...more.filter((t) => !cur.some((x) => x.id === t.id))]);
+          setIndex((cur) => cur + 1);
+        })
+        .catch(() => setPlaying(false))
+        .finally(() => {
+          setResolving(false);
+          fetchingMore.current = false;
+        });
+      return;
+    }
     if (repeatRef.current !== 'one') return nextRef.current(true);
     if (videoLoaded.current) {
       // Reload rather than seekTo(0): seeking a finished video reports "paused" and would stop.
@@ -408,10 +439,10 @@ export function usePlayer() {
     () => ({
       queue, index, current, playing, setPlaying, time, duration, volume, setVolume, repeat, cycleRepeat,
       liked, likedTracks, toggleLike, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
-      removeFromQueue, moveInQueue, shuffle, clear, setIndex,
+      removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay,
     }),
     [queue, index, current, playing, time, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, history, resolving,
-      next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat],
+      next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat, autoplay],
   );
 }
 

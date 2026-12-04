@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Heart, House, ImagePlus, ListMusic, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
+  Heart, House, ImagePlus, Infinity as InfinityIcon, Keyboard, ListMusic, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
 import { youtubeChart } from '../lib/music';
 import type { Player, Track } from '../state/usePlayer';
 import { useLibrary } from '../state/useLibrary';
-import { Cover, fmt, gradient, useText } from './music/common';
-import { HomePage, PlaylistPage, SearchPage, type View } from './music/pages';
+import { ArtistName, Cover, fmt, gradient, OpenArtist, useText } from './music/common';
+import { ArtistPage, HomePage, PlaylistPage, SearchPage, type View } from './music/pages';
+import { Modal } from './Modal';
 import { LibraryPanel, NowPlayingOverlay, ImportDialog, VideoSlot } from './music/panels';
 
 const readLS = (k: string) => {
@@ -45,10 +46,45 @@ export function PlayerView({ player }: { player: Player }) {
   const bgRef = useRef<HTMLInputElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
 
+  const [keysHelp, setKeysHelp] = useState(false);
+
   const open = (v: View) => {
     setView(v);
     mainRef.current?.scrollTo({ top: 0 });
   };
+  const openArtist = (name: string) => {
+    setNp(false);
+    open({ kind: 'artist', name });
+  };
+
+  // Keyboard shortcuts (Space is handled app-wide). Not while typing in a field.
+  const keyState = useRef({ player, current, view });
+  keyState.current = { player, current, view };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.altKey || el.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('.modal')) return;
+      const { player: p, current: cur } = keyState.current;
+      const ctrl = e.ctrlKey || e.metaKey;
+      let done = true;
+      if (ctrl && e.key === 'ArrowRight') p.next();
+      else if (ctrl && e.key === 'ArrowLeft') p.prev();
+      else if (ctrl) done = false;
+      else if (e.key === 'ArrowRight') p.seek(Math.min(p.time + 5, (p.duration || cur?.duration || 0) - 1));
+      else if (e.key === 'ArrowLeft') p.seek(Math.max(p.time - 5, 0));
+      else if (e.key === 'ArrowUp') p.setVolume(Math.min(100, p.volume + 5));
+      else if (e.key === 'ArrowDown') p.setVolume(Math.max(0, p.volume - 5));
+      else if (e.key.toLowerCase() === 'l' && cur) p.toggleLike(cur);
+      else if (e.key.toLowerCase() === 'r') p.cycleRepeat();
+      else if (e.key === '/') open({ kind: 'search' });
+      else if (e.key === '?') setKeysHelp(true);
+      else done = false;
+      if (done) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // First run: start with what's popular in Thailand (YouTube), or Audius' trending songs.
   useEffect(() => {
@@ -110,6 +146,7 @@ export function PlayerView({ player }: { player: Player }) {
   ];
 
   return (
+    <OpenArtist.Provider value={openArtist}>
     <div className={`player-view ${bg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''} view-${view.kind}`}>
       {/* The colour layer underneath shows through if the picture fails to load. */}
       <div
@@ -176,6 +213,7 @@ export function PlayerView({ player }: { player: Player }) {
             <SearchPage player={player} library={library} open={open} onImport={() => setSpotify(true)} onFiles={() => fileRef.current?.click()} />
           )}
           {(view.kind === 'playlist' || view.kind === 'list') && <PlaylistPage player={player} library={library} open={open} view={view} />}
+          {view.kind === 'artist' && <ArtistPage key={view.name} player={player} library={library} open={open} name={view.name} />}
         </main>
       )}
       <input ref={fileRef} type="file" accept="audio/*" multiple hidden onChange={addFiles} />
@@ -188,6 +226,18 @@ export function PlayerView({ player }: { player: Player }) {
             </button>
             <button className={`btn-small ${bg ? '' : 'on'}`} onClick={() => (setMenu(false), setBg(null), writeLS('asm:player:bg', null))}>
               <Music size={13} /> {x.bgAuto}
+            </button>
+            <button
+              className={`btn-small ${player.autoplay ? 'on' : ''}`}
+              role="switch"
+              aria-checked={player.autoplay}
+              title={x.autoplayNote}
+              onClick={() => player.setAutoplay(!player.autoplay)}
+            >
+              <InfinityIcon size={13} /> {x.autoplay}: {player.autoplay ? x.on : x.off}
+            </button>
+            <button className="btn-small" onClick={() => (setMenu(false), setKeysHelp(true))}>
+              <Keyboard size={13} /> {x.shortcuts}
             </button>
           </div>
         )}
@@ -215,7 +265,19 @@ export function PlayerView({ player }: { player: Player }) {
           <Cover track={current ?? undefined} className="thumb" />
           <span className="track-text">
             <b>{current?.title ?? x.nothing}</b>
-            <small>{current ? (player.resolving ? x.finding : `${current.artist} · ${current.source === 'File' ? x.localFile : current.source}`) : ''}</small>
+            <small>
+              {current ? (
+                player.resolving ? (
+                  x.finding
+                ) : (
+                  <>
+                    {current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />} · {current.source === 'File' ? x.localFile : current.source}
+                  </>
+                )
+              ) : (
+                ''
+              )}
+            </small>
           </span>
         </div>
         <div className="bar-controls">
@@ -267,6 +329,21 @@ export function PlayerView({ player }: { player: Player }) {
           }}
         />
       )}
+      {keysHelp && (
+        <Modal title={x.shortcuts} onClose={() => setKeysHelp(false)}>
+          <dl className="keys-list">
+            {x.keys.map(([k, what]) => (
+              <div key={k}>
+                <dt>
+                  <kbd>{k}</kbd>
+                </dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </Modal>
+      )}
     </div>
+    </OpenArtist.Provider>
   );
 }

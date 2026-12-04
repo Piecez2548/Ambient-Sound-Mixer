@@ -49,7 +49,7 @@ export function cleanChannel(c: string) {
 
 // Words that mark a bracket or a "| …" tail as a note about the video, not part of the song name.
 const NOTE =
-  /official|\bm\/?v\b|music\s*video|visuali[sz]er|lyric|audio|version|ver\.|session|\bprod\b|cover|\blive\b|remaster|medley|mashup|studio|original by|teaser|performance|#|\bmv\b/i;
+  /official|\bm\/?v\b|music\s*video|visuali[sz]er|lyric|audio|version|ver\.|session|\bprod\b|cover|\blive\b|remaster|medley|mashup|studio|original by|teaser|performance|#|\bmv\b|\b\d{3,4}p\b|\bfull\b|\bhd\b|\b4k\b/i;
 
 /** Takes the notes off a video title: 【…】「…」[…] groups, "(Official MV)", "| LIVE SESSION", "@handles", "PROD. …". */
 function stripNotes(raw: string) {
@@ -138,6 +138,72 @@ export async function youtubeChart(region = 'TH'): Promise<Track[]> {
   const { items } = await call<{ items: Song[] }>({ chart: region });
   storage.set(key, { at: Date.now(), items });
   return items.map(toTrack);
+}
+
+// ---------- artists and Autoplay ----------
+/**
+ * The main artist of "A feat. B" or "A x B". Not split at "&" or commas: those are often part of
+ * one name ("Earth, Wind & Fire").
+ */
+export function primaryArtist(artist: string) {
+  return artist.split(/\s+(?:feat\.?|ft\.?|featuring|x|×)\s+/i)[0].trim();
+}
+
+/** Compilations ("รวมเพลงฮิต… ฟังยาวๆ", "1 hour mix", "Longplay") aren't songs. */
+const COMPILATION = /รวมเพลง|ฟังยาว|ฟังต่อเนื่อง|long\s*play|playlist|non-?stop|\bmix\b|compilation|\b\d+\s*(songs|เพลง|hours?|minutes)\b|ชั่วโมง/i;
+/** Hour-long mixes, compilations and live streams aren't songs. */
+const songLength = (t: Track) => (!t.duration || t.duration <= 15 * 60) && !COMPILATION.test(`${t.title} ${t.artist}`);
+
+/** A song title reduced for comparing ("September (Official Video)" ~ "september"). */
+export function songKey(title: string) {
+  return squash(title);
+}
+
+/** One of each song: the same song often comes as an official video, a lyric video… */
+function uniqueSongs(list: Track[]) {
+  const seen = new Set<string>();
+  return list.filter((t) => {
+    const k = squash(t.title);
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** Songs by an artist: a YouTube search for the name, keeping those credited to them (if enough are). */
+export async function artistTracks(name: string): Promise<Track[]> {
+  const all = uniqueSongs((await youtubeSearch(name)).filter(songLength));
+  const want = squash(name);
+  const theirs = all.filter((t) => squash(t.artist).includes(want) || want.includes(squash(primaryArtist(t.artist))));
+  return theirs.length >= 3 ? theirs : all;
+}
+
+/**
+ * Autoplay: when the queue runs out, more songs like the last one. Songs by the same artist
+ * (one cached search) mixed with what's popular in Thailand, minus songs already heard.
+ */
+export async function similarTracks(last: Track, skip: Set<string>): Promise<Track[]> {
+  const fresh = (list: Track[]) => list.filter((t) => songLength(t) && !skip.has(t.id) && !(t.videoId && skip.has(`yt:${t.videoId}`)));
+  const name = primaryArtist(last.artist);
+  const [byArtist, chart] = await Promise.all([
+    name && name !== '—' ? artistTracks(name).catch(() => [] as Track[]) : Promise.resolve([] as Track[]),
+    youtubeChart('TH').catch(() => [] as Track[]),
+  ]);
+  const a = fresh(byArtist).slice(0, 5);
+  const c = fresh(chart).filter((t) => !a.some((x) => x.id === t.id));
+  // Chart songs in a random order, so Autoplay doesn't always start with the same ones.
+  for (let i = c.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [c[i], c[j]] = [c[j], c[i]];
+  }
+  const mixed: Track[] = [];
+  for (let i = 0; i < a.length || i < c.length; i++) {
+    if (a[i]) mixed.push(a[i]);
+    if (c[i]) mixed.push(c[i]);
+  }
+  // Not a song that was just played under another video either.
+  const heard = new Set([...skip].filter((k) => k.startsWith('title:')));
+  return uniqueSongs(mixed.filter((t) => !heard.has(`title:${squash(t.title)}`))).slice(0, 10);
 }
 
 // ---------- YouTube playlist import ----------
