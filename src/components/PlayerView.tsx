@@ -9,7 +9,7 @@ import type { Player, Track } from '../state/usePlayer';
 import { useLibrary } from '../state/useLibrary';
 import { Cover, fmt, gradient, useText } from './music/common';
 import { HomePage, PlaylistPage, SearchPage, type View } from './music/pages';
-import { LibraryPanel, NowPlayingOverlay, SpotifyDialog, VideoSlot } from './music/panels';
+import { LibraryPanel, NowPlayingOverlay, ImportDialog, VideoSlot } from './music/panels';
 
 const readLS = (k: string) => {
   try {
@@ -258,7 +258,7 @@ export function PlayerView({ player }: { player: Player }) {
 
       {np && <NowPlayingOverlay player={player} library={library} onClose={() => setNp(false)} />}
       {spotify && (
-        <SpotifyDialog
+        <ImportDialog
           library={library}
           onClose={() => setSpotify(false)}
           onDone={(id) => {

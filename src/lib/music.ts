@@ -89,22 +89,122 @@ export async function youtubeChart(region = 'TH'): Promise<Track[]> {
   return items.map(toTrack);
 }
 
+// ---------- YouTube playlist import ----------
+export async function youtubePlaylist(link: string) {
+  const list = await call<{ name: string; owner: string; cover: string | null; items: Song[] }>({ ytlist: link.trim() });
+  return { name: list.name, owner: list.owner, cover: list.cover, tracks: list.items.map(toTrack) };
+}
+
+// ---------- CSV and pasted lists (no Spotify account or key needed) ----------
+type NamedSong = SpotifyList['tracks'][number];
+
+/** RFC 4180-ish CSV: quoted fields, doubled quotes, commas and newlines inside quotes. */
+function csvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  const s = text.replace(/^﻿/, '');
+  // Exportify and TuneMyMusic use commas; some spreadsheet exports use ; or tabs. Go by the header line.
+  const first = s.split(/\r?\n/, 1)[0] ?? '';
+  const count = (d: string) => first.split(d).length;
+  const delim = [',', ';', '\t'].reduce((a, b) => (count(b) > count(a) ? b : a));
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quoted) {
+      if (c === '"' && s[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === delim) {
+      row.push(field);
+      field = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && s[i + 1] === '\n') i++;
+      row.push(field);
+      if (row.some((f) => f.trim())) rows.push(row);
+      row = [];
+      field = '';
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some((f) => f.trim())) rows.push(row);
+  return rows;
+}
+
+/**
+ * A playlist exported as CSV (Exportify, TuneMyMusic, Soundiiz, a spreadsheet…). Finds the title,
+ * artist and length columns by their header names.
+ */
+export function parsePlaylistCsv(text: string): NamedSong[] {
+  const rows = csvRows(text);
+  if (rows.length < 2) return [];
+  const head = rows[0].map((h) => h.trim().toLowerCase());
+  // Patterns in order of preference: "Artist Name(s)" must win over "Artist URI(s)".
+  const col = (...names: RegExp[]) => {
+    for (const n of names) {
+      const i = head.findIndex((h) => n.test(h));
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const title = col(/^track name$/, /^track$/, /^title$/, /^song( name)?$/, /^name$/, /track.?name/, /title/);
+  const artist = col(/^artist name\(s\)$/, /^artist name$/, /^artists?$/, /^artist.?names?/, /artist(?!.*(uri|id|url))/);
+  const ms = col(/duration \(ms\)/, /duration_ms/);
+  const secs = col(/^duration$/, /^length$/, /^time$/);
+  if (title < 0) return [];
+  return rows
+    .slice(1)
+    .map((r) => {
+      let duration = 0;
+      if (ms >= 0) duration = Math.round(Number(r[ms]) / 1000) || 0;
+      else if (secs >= 0) {
+        const v = (r[secs] ?? '').trim();
+        duration = v.includes(':') ? v.split(':').reduce((a, b) => a * 60 + Number(b), 0) : Number(v) || 0;
+      }
+      return {
+        title: (r[title] ?? '').trim(),
+        artist: artist >= 0 ? (r[artist] ?? '').replace(/\s*;\s*/g, ', ').trim() : '',
+        cover: null,
+        duration,
+      };
+    })
+    .filter((t) => t.title);
+}
+
+/** One song per line: "Artist - Title" (also "Title by Artist", or just a title). Numbering is ignored. */
+export function parseSongList(text: string): NamedSong[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*(\d+[.)]|[-*•])\s*/, '').trim())
+    .filter(Boolean)
+    .map((line) => {
+      const dash = /^(.+?)\s+[-–—]\s+(.+)$/.exec(line);
+      if (dash) return { artist: dash[1].trim(), title: dash[2].trim(), cover: null, duration: 0 };
+      const by = /^(.+?)\s+by\s+(.+)$/i.exec(line);
+      if (by) return { title: by[1].trim(), artist: by[2].trim(), cover: null, duration: 0 };
+      return { title: line, artist: '', cover: null, duration: 0 };
+    });
+}
+
 // ---------- Spotify import ----------
 export function spotifyImport(link: string): Promise<SpotifyList> {
   return call<SpotifyList>({ spotify: link.trim() });
 }
 
-/** Spotify songs carry only a name; the YouTube video is looked up when the song is about to play. */
-export function lookupTrack(t: SpotifyList['tracks'][number], i: number, listId: string): Track {
+/** Imported songs carry only a name; the YouTube video is looked up when the song is about to play. */
+export function lookupTrack(t: SpotifyList['tracks'][number], i: number, listId: string, source = 'Spotify'): Track {
   return {
     id: `sp:${listId}:${i}:${t.artist}:${t.title}`.slice(0, 200),
     title: t.title,
-    artist: t.artist,
+    artist: t.artist || '—',
     cover: t.cover,
     url: '',
-    query: `${t.artist} ${t.title}`,
+    query: `${t.artist} ${t.title}`.trim(),
     duration: t.duration || undefined,
-    source: 'Spotify',
+    source,
   };
 }
 

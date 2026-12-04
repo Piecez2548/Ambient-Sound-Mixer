@@ -2973,3 +2973,34 @@ a {
   height: 200px; /* YouTube's minimum embed size is 200x200 */
   border-radius: 10px;
 }
+.import-tabs {
+  margin: 0 0 14px;
+}
+.drop-zone {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  margin-top: 10px;
+  border-radius: 12px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.25);
+  color: rgba(255, 255, 255, 0.75);
+  text-align: center;
+  cursor: pointer;
+}
+.drop-zone:hover {
+  border-color: var(--accent-2);
+  color: #fff;
+}
+.spotify-form textarea {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font: inherit;
+  resize: vertical;
+}
+.spotify-form label + label {
+  margin-top: 12px;
+}

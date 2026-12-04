@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, PanelLeftClose, Plus, Trash2, X } from 'lucide-react';
 import { findLyrics, type Lyrics } from '../../lib/lyrics';
-import { lookupTrack, MusicError, spotifyImport } from '../../lib/music';
+import { lookupTrack, MusicError, parsePlaylistCsv, parseSongList, spotifyImport, youtubePlaylist } from '../../lib/music';
 import { registerSlot } from '../../lib/videoHost';
 import type { Player, Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
@@ -141,52 +141,163 @@ export function LibraryPanel({
   );
 }
 
-// ---------- Spotify import ----------
-export function SpotifyDialog({ library, onDone, onClose }: { library: Library; onDone: (id: string) => void; onClose: () => void }) {
+// ---------- importing a playlist: CSV file, a pasted list, a YouTube playlist, or a Spotify link ----------
+type ImportTab = 'csv' | 'text' | 'youtube' | 'spotify';
+
+export function ImportDialog({ library, onDone, onClose }: { library: Library; onDone: (id: string) => void; onClose: () => void }) {
   const x = useText();
+  const [tab, setTab] = useState<ImportTab>('csv');
   const [link, setLink] = useState('');
+  const [text, setText] = useState('');
+  const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const submit = async () => {
-    if (!link.trim()) return;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const listId = () => Date.now().toString(36);
+
+  const finish = (title: string, tracks: Track[], extra: Parameters<Library['create']>[2] = {}) => {
+    if (!tracks.length) {
+      setError(x.importEmpty);
+      return;
+    }
+    onDone(library.create(title, tracks, extra).id);
+  };
+
+  const run = async (job: () => Promise<void>) => {
     setBusy(true);
     setError(null);
     try {
-      const list = await spotifyImport(link);
-      const listId = `${Date.now().toString(36)}`;
-      const tracks = list.tracks.map((t, i) => lookupTrack(t, i, listId));
-      const p = library.create(list.name, tracks, { cover: list.cover, owner: list.owner, source: 'spotify' });
-      onDone(p.id);
+      await job();
     } catch (e) {
-      setError(e instanceof MusicError && e.reason === 'spotifyNotConfigured' ? x.spotifyNotSetUp : e instanceof Error ? e.message : String(e));
+      setError(
+        e instanceof MusicError && e.reason === 'spotifyNotConfigured' ? x.spotifyNotSetUp : e instanceof Error ? e.message : String(e),
+      );
     } finally {
       setBusy(false);
     }
   };
+
+  const fromFile = (file: File) =>
+    run(async () => {
+      const songs = parsePlaylistCsv(await file.text());
+      const id = listId();
+      finish(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || x.playlist, songs.map((t, i) => lookupTrack(t, i, id, 'Import')));
+    });
+
+  const submit = () =>
+    run(async () => {
+      if (tab === 'text') {
+        const id = listId();
+        finish(name.trim() || `${x.playlist} ${library.playlists.length + 1}`, parseSongList(text).map((t, i) => lookupTrack(t, i, id, 'Import')));
+      } else if (tab === 'youtube') {
+        const list = await youtubePlaylist(link);
+        finish(list.name, list.tracks, { cover: list.cover, owner: list.owner });
+      } else if (tab === 'spotify') {
+        const list = await spotifyImport(link);
+        const id = listId();
+        finish(list.name, list.tracks.map((t, i) => lookupTrack(t, i, id)), { cover: list.cover, owner: list.owner, source: 'spotify' });
+      }
+    });
+
+  const tabs: { k: ImportTab; label: string }[] = [
+    { k: 'csv', label: x.importCsv },
+    { k: 'text', label: x.importText },
+    { k: 'youtube', label: x.importYoutube },
+    { k: 'spotify', label: 'Spotify' },
+  ];
   return (
-    <Modal title={x.spotifyTitle} onClose={onClose}>
-      <form
-        className="spotify-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <label>
-          {x.spotifyLabel}
-          <input autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://open.spotify.com/playlist/…" />
-        </label>
-        <p className="hint fine">{x.spotifyHelp}</p>
+    <Modal title={x.importTitle} onClose={onClose}>
+      <div className="spotify-form">
+        <nav className="music-chips import-tabs">
+          {tabs.map((t) => (
+            <button key={t.k} className={tab === t.k ? 'active' : ''} onClick={() => (setTab(t.k), setError(null))}>
+              {t.label}
+            </button>
+          ))}
+        </nav>
+
+        {tab === 'csv' && (
+          <>
+            <p className="hint fine">{x.csvHelp}</p>
+            <div
+              className="drop-zone"
+              role="button"
+              tabIndex={0}
+              onClick={() => fileRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const f = e.dataTransfer.files[0];
+                if (f) void fromFile(f);
+              }}
+            >
+              <Download size={20} />
+              <span>{busy ? x.importing : x.csvDrop}</span>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,text/csv,.txt"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void fromFile(f);
+                e.target.value = '';
+              }}
+            />
+          </>
+        )}
+
+        {tab !== 'csv' && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
+            {tab === 'text' && (
+              <>
+                <label>
+                  {x.playlistName}
+                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${x.playlist} ${library.playlists.length + 1}`} />
+                </label>
+                <label>
+                  {x.textLabel}
+                  <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'SURIYA MQT - 1 ในล้าน\nBodyslam - ความรักทำให้คนตาบอด\nTaylor Swift - Love Story'} />
+                </label>
+                <p className="hint fine">{x.textHelp}</p>
+              </>
+            )}
+            {tab === 'youtube' && (
+              <>
+                <label>
+                  {x.ytLabel}
+                  <input autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.youtube.com/playlist?list=…" />
+                </label>
+                <p className="hint fine">{x.ytHelp}</p>
+              </>
+            )}
+            {tab === 'spotify' && (
+              <>
+                <label>
+                  {x.spotifyLabel}
+                  <input autoFocus value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://open.spotify.com/playlist/…" />
+                </label>
+                <p className="hint fine">{x.spotifyHelp}</p>
+              </>
+            )}
+            <div className="modal-actions">
+              <button type="button" className="btn-small" onClick={onClose}>
+                {x.cancel}
+              </button>
+              <button type="submit" className="btn-primary" disabled={busy || (tab === 'text' ? !text.trim() : !link.trim())}>
+                {busy ? x.importing : x.import}
+              </button>
+            </div>
+          </form>
+        )}
         {error && <p className="hint warn">{error}</p>}
-        <div className="modal-actions">
-          <button type="button" className="btn-small" onClick={onClose}>
-            {x.cancel}
-          </button>
-          <button type="submit" className="btn-primary" disabled={busy || !link.trim()}>
-            {busy ? x.importing : x.import}
-          </button>
-        </div>
-      </form>
+      </div>
     </Modal>
   );
 }

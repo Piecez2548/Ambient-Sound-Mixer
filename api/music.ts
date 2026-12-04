@@ -1,7 +1,9 @@
 // Vercel Function for the music player:
 //   ?q=<text>                 YouTube song search (Music category) with durations   (101 quota units, cached 30 days)
 //   ?chart=<region>           YouTube's most popular music videos in a country      (1 quota unit, cached 6 hours)
-//   ?spotify=<link or uri>    a Spotify playlist or album's track list (names only; Spotify gives no audio)
+//   ?ytlist=<link or id>      a public YouTube / YouTube Music playlist                (~1 unit per 50 songs, cached 1 hour)
+//   ?spotify=<link or uri>    a Spotify playlist or album's track list (names only; Spotify gives no audio;
+//                             Spotify only lets Premium accounts create the needed app keys)
 //
 // Keys stay on the server: YOUTUBE_API_KEY, and SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET for imports.
 // Every answer is kept in Upstash Redis (the store cloud sync uses), so a query anyone asked
@@ -141,6 +143,53 @@ async function chart(region: string): Promise<Song[]> {
   }));
 }
 
+// ---------- a public YouTube / YouTube Music playlist (about 1 quota unit per 50 songs) ----------
+export interface YouTubeList {
+  name: string;
+  owner: string;
+  cover: string | null;
+  items: Song[];
+}
+
+function parseYouTubeList(input: string): string | null {
+  const m = /[?&]list=([\w-]{10,64})/.exec(input);
+  if (m) return m[1];
+  return /^(PL|OL|FL|RD|UU|LL)[\w-]{8,62}$/.test(input) ? input : null;
+}
+
+async function youtubeList(input: string): Promise<YouTubeList> {
+  const id = parseYouTubeList(input);
+  if (!id) throw Object.assign(new Error('That doesn’t look like a YouTube playlist link (it should contain “list=”)'), { status: 400 });
+  const meta = await youtube('playlists', { part: 'snippet', id, maxResults: '1' });
+  const info = meta.items?.[0];
+  if (!info) throw Object.assign(new Error('YouTube didn’t return this playlist. It may be private, or a personal mix that only works when you’re signed in.'), { status: 404 });
+  const ids: string[] = [];
+  let pageToken = '';
+  while (ids.length < 500) {
+    const page = await youtube('playlistItems', { part: 'contentDetails', playlistId: id, maxResults: '50', ...(pageToken ? { pageToken } : {}) });
+    for (const it of page.items ?? []) if (it.contentDetails?.videoId) ids.push(it.contentDetails.videoId);
+    if (!page.nextPageToken) break;
+    pageToken = page.nextPageToken;
+  }
+  // Titles, durations, and whether each video still exists and can be embedded (1 unit per 50).
+  const items: Song[] = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const details = await youtube('videos', { part: 'snippet,contentDetails,status', id: ids.slice(i, i + 50).join(','), maxResults: '50' });
+    const byId = new Map<string, any>((details.items ?? []).map((it: any) => [it.id, it]));
+    for (const vid of ids.slice(i, i + 50)) {
+      const it = byId.get(vid);
+      if (!it || it.status?.embeddable === false || it.snippet?.liveBroadcastContent !== 'none') continue; // deleted, private or live
+      items.push({ id: vid, title: decode(it.snippet.title ?? ''), channel: decode(it.snippet.channelTitle ?? ''), thumbnail: thumb(it, vid), duration: seconds(it.contentDetails?.duration) });
+    }
+  }
+  return {
+    name: decode(info.snippet?.title ?? 'YouTube playlist'),
+    owner: decode(info.snippet?.channelTitle ?? ''),
+    cover: info.snippet?.thumbnails?.high?.url ?? info.snippet?.thumbnails?.medium?.url ?? null,
+    items,
+  };
+}
+
 // ---------- Spotify (track names only) ----------
 export interface SpotifyList {
   name: string;
@@ -242,6 +291,7 @@ export async function GET(request: Request) {
   const q = (url.searchParams.get('q') ?? '').trim().slice(0, 120);
   const region = (url.searchParams.get('chart') ?? '').trim().toUpperCase();
   const sp = (url.searchParams.get('spotify') ?? '').trim().slice(0, 300);
+  const ytl = (url.searchParams.get('ytlist') ?? '').trim().slice(0, 300);
 
   try {
     if (q) {
@@ -270,7 +320,16 @@ export async function GET(request: Request) {
       await cachePut(key, list, 3600);
       return json(list, 200);
     }
-    return json({ error: 'Missing q, chart or spotify' }, 400);
+    if (ytl) {
+      const id = parseYouTubeList(ytl);
+      const key = id ? `asm:music:v1:ytlist:${id}` : '';
+      const hit = key ? await cacheGet<YouTubeList>(key) : null;
+      if (hit) return json(hit, 200);
+      const list = await youtubeList(ytl);
+      await cachePut(key, list, 3600);
+      return json(list, 200);
+    }
+    return json({ error: 'Missing q, chart, ytlist or spotify' }, 400);
   } catch (e: any) {
     return json({ error: e?.message ?? 'Error', reason: e?.reason }, e?.status ?? 500, { 'Cache-Control': 'public, s-maxage=120' });
   }
