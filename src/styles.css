@@ -2732,6 +2732,53 @@ a {
   gap: 14px;
   margin-bottom: 18px;
 }
+.pl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 48px 16px 32px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.pl-empty h2 {
+  margin: 6px 0 0;
+  font-size: 26px;
+  color: #fff;
+}
+.pl-empty p {
+  margin: 0;
+  max-width: 420px;
+}
+.pl-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pill-btn:hover {
+  border-color: #fff;
+  transform: scale(1.03);
+}
+.pill-btn.primary {
+  background: #fff;
+  border-color: #fff;
+  color: #111;
+}
 .big-play {
   width: 56px;
   height: 56px;

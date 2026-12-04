@@ -8,6 +8,8 @@ import type { Library } from '../../state/useLibrary';
 const EN = {
   now: 'Now playing', home: 'Home', search: 'Search', library: 'Your Library', queue: 'Queue', playlists: 'Playlists',
   liked: 'Liked Songs', likedEmpty: 'Songs you like appear here. Tap the heart on any song.', recent: 'Recently played',
+  likedEmptyTitle: 'Songs you like will appear here', listEmptyTitle: 'This playlist is empty',
+  listEmpty: 'Find songs, then use ⋯ → Add to playlist.', findSongs: 'Find songs', browseHome: 'Browse popular songs',
   chart: 'Popular in Thailand', chartNote: 'Top music videos on YouTube in Thailand', audiusTrending: 'Trending on Audius',
   yourPlaylists: 'Your playlists', greeting: ['Good morning', 'Good afternoon', 'Good evening'],
   searchPlaceholder: 'What do you want to listen to?', all: 'All', youtube: 'YouTube', audius: 'Audius',
@@ -39,7 +41,9 @@ const EN = {
 type Text = typeof EN;
 const TH: Text = {
   now: 'กำลังเล่น', home: 'หน้าแรก', search: 'ค้นหา', library: 'คลังของคุณ', queue: 'คิว', playlists: 'เพลย์ลิสต์',
-  liked: 'เพลงที่ถูกใจ', likedEmpty: 'เพลงที่คุณกดหัวใจจะมาอยู่ตรงนี้', recent: 'เล่นล่าสุด',
+  liked: 'เพลงที่ถูกใจ', likedEmpty: 'กดรูปหัวใจที่เพลงไหนก็ได้ เพลงนั้นจะมาอยู่ตรงนี้', recent: 'เล่นล่าสุด',
+  likedEmptyTitle: 'เพลงที่คุณถูกใจจะมาอยู่ตรงนี้', listEmptyTitle: 'เพลย์ลิสต์นี้ยังไม่มีเพลง',
+  listEmpty: 'ค้นหาเพลง แล้วกด ⋯ → เพิ่มลงเพลย์ลิสต์', findSongs: 'ค้นหาเพลง', browseHome: 'ดูเพลงยอดนิยม',
   chart: 'ยอดนิยมในไทย', chartNote: 'มิวสิกวิดีโอยอดนิยมบน YouTube ในประเทศไทย', audiusTrending: 'มาแรงบน Audius',
   yourPlaylists: 'เพลย์ลิสต์ของคุณ', greeting: ['สวัสดีตอนเช้า', 'สวัสดีตอนบ่าย', 'สวัสดีตอนเย็น'],
   searchPlaceholder: 'อยากฟังเพลงอะไร?', all: 'ทั้งหมด', youtube: 'YouTube', audius: 'Audius',

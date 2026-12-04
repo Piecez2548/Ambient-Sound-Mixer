@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Download, FolderOpen, Pencil, Search, Shuffle, Trash2 } from 'lucide-react';
+import { Clock, Download, FolderOpen, Heart, Music, Pencil, Search, Shuffle, Trash2 } from 'lucide-react';
 import { audiusSearch, audiusTrending } from '../../lib/audius';
 import { MusicError, youtubeChart, youtubeSearch } from '../../lib/music';
 import type { Player, Track } from '../../state/usePlayer';
@@ -314,7 +314,21 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
           </>
         )}
       </div>
-      {isLiked && tracks.length === 0 && <p className="hint">{x.likedEmpty}</p>}
+      {tracks.length === 0 && view.kind === 'playlist' ? (
+        <div className="pl-empty">
+          {isLiked ? <Heart size={40} /> : <Music size={40} />}
+          <h2>{isLiked ? x.likedEmptyTitle : x.listEmptyTitle}</h2>
+          <p>{isLiked ? x.likedEmpty : x.listEmpty}</p>
+          <div className="pl-empty-actions">
+            <button className="pill-btn primary" onClick={() => open({ kind: 'search' })}>
+              <Search size={16} /> {x.findSongs}
+            </button>
+            <button className="pill-btn" onClick={() => open({ kind: 'home' })}>
+              {x.browseHome}
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="song-table">
         <div className="song-head">
           <span>#</span>
@@ -341,6 +355,7 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
           />
         ))}
       </div>
+      )}
     </div>
   );
 }
