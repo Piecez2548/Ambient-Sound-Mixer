@@ -26,6 +26,10 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 rusty-leveldb = "4.0.2"
 
+[target.'cfg(windows)'.dependencies]
+# Same version Tauri already uses (no second copy): Windows master volume.
+windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com"] }
+
 # Small and lean: this app's whole point is a low memory footprint.
 [profile.release]
 opt-level = "s"

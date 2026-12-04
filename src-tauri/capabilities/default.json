@@ -17,6 +17,8 @@
     "allow-get-update",
     "allow-install-update",
     "allow-take-electron-storage",
-    "allow-finish-electron-migration"
+    "allow-finish-electron-migration",
+    "allow-get-system-volume",
+    "allow-set-system-volume"
   ]
 }

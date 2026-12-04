@@ -36,6 +36,10 @@ export async function installTauriBridge(): Promise<void> {
     getUpdate: () => invoke<string | null>('get_update'),
     installUpdate: () => void invoke('install_update'),
     setLanguage: (lang: string) => void invoke('set_language', { lang: String(lang) }),
+    /** Windows master volume, 0–1, so the player's slider is the same as Windows'. */
+    getSystemVolume: () => invoke<{ volume: number; muted: boolean } | null>('get_system_volume'),
+    setSystemVolume: (volume: number) => void invoke('set_system_volume', { volume }),
+    onSystemVolume: (cb: (v: { volume: number; muted: boolean }) => void) => on('system-volume', cb),
   };
 
   // Links that would open a new window ("Watch on YouTube") go to the system browser.

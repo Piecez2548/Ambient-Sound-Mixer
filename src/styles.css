@@ -1550,6 +1550,22 @@ a {
 }
 
 /* ---------- Mode switch ---------- */
+/* Centred on the window, whatever the widths of the brand and the status area. */
+.titlebar {
+  position: relative;
+}
+.titlebar > .mode-switch {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+@media (max-width: 860px) {
+  .titlebar > .mode-switch {
+    position: static;
+    transform: none;
+  }
+}
 .mode-switch {
   display: inline-flex;
   gap: 2px;
@@ -1633,13 +1649,36 @@ a {
 }
 
 /* ---- queue panel ---- */
-.panel-edge {
+.panel-open-btn {
   position: absolute;
-  left: 0;
-  top: 40px;
-  bottom: 0;
-  width: 18px;
-  z-index: 9;
+  left: 20px;
+  top: 64px;
+  z-index: 10;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(14, 15, 20, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  cursor: pointer;
+}
+.panel-open-btn:hover {
+  color: #fff;
+  background: rgba(30, 32, 40, 0.7);
+}
+.panel-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.source-note {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.8;
 }
 .queue-panel {
   position: absolute;

@@ -2,6 +2,7 @@
 // The UI is the same React app; it talks to this file through the commands below
 // (see src/lib/tauriBridge.ts, which exposes them as `window.ambient`).
 mod migrate;
+mod volume;
 
 use std::{fs, path::PathBuf, sync::Mutex, time::Duration};
 
@@ -356,6 +357,14 @@ fn finish_electron_migration(app: AppHandle, state: State<Shared>) {
 
 // ---------- commands used by the UI ----------
 #[tauri::command]
+fn get_system_volume() -> Option<volume::Level> {
+    volume::get()
+}
+#[tauri::command]
+fn set_system_volume(volume: f32) -> bool {
+    volume::set(volume)
+}
+#[tauri::command]
 fn set_playing(app: AppHandle, state: State<Shared>, playing: bool) {
     state.0.lock().unwrap().playing = playing;
     rebuild_tray(&app);
@@ -399,11 +408,14 @@ pub fn run() {
             get_update,
             install_update,
             take_electron_storage,
-            finish_electron_migration
+            finish_electron_migration,
+            get_system_volume,
+            set_system_volume
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
             migrate_from_electron(&handle);
+            volume::watch(handle.clone());
             // Fails quietly if another app already owns the combination.
             let _ = app.global_shortcut().on_shortcut(SHORTCUT, |app, _shortcut, event| {
                 if event.state == ShortcutState::Pressed {

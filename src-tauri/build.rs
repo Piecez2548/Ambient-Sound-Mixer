@@ -8,6 +8,8 @@ const COMMANDS: &[&str] = &[
     "install_update",
     "take_electron_storage",
     "finish_electron_migration",
+    "get_system_volume",
+    "set_system_volume",
 ];
 
 fn main() {

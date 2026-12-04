@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   Heart, ImagePlus, Music, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, Volume2, FolderOpen, Trash2, ListPlus,
-  ListMusic, Maximize, SlidersHorizontal,
+  ListMusic, Maximize, SlidersHorizontal, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { audiusSearch, audiusTrending } from '../lib/audius';
@@ -11,13 +11,15 @@ type Tab = 'queue' | 'playlists' | 'library';
 
 const TEXT = {
   en: {
-    title: 'Playlists / Queue', hint: 'Hides when the pointer leaves', queue: 'Current queue', playlists: 'Playlists', library: 'Music library',
+    title: 'Playlists / Queue', hint: 'Hides when the pointer leaves', queue: 'Current queue', playlists: 'Playlists', library: 'Library',
     shuffle: 'Shuffle', save: 'Save queue', clear: 'Clear', empty: 'Queue is empty. Add songs from the Music library.',
     search: 'Search Audius (free, no ads)…', trending: 'Trending', files: 'Add local files', nowPlaying: 'Now playing',
     nothing: 'Nothing playing', name: 'Playlist name', noLists: 'No saved playlists yet.', bg: 'Background', bgAuto: 'Follow the song',
     bgPick: 'Choose image', failed: 'Could not reach Audius.', add: 'Add to queue', playAll: 'Play all',
     repeatOne: 'Repeat one', repeatAll: 'Repeat all', repeatOff: 'Repeat off', loading: 'Loading trending songs…',
     queueBtn: 'Queue', full: 'Full screen', settings: 'Background settings',
+    showPanel: 'Show playlists and queue', hidePanel: 'Hide this panel', count: '{n} songs in the queue',
+    noResults: 'Nothing found on Audius for “{q}”.', sourceNote: 'Songs come from Audius, a free music service where artists upload their own tracks (mostly independent and electronic music). Major-label songs usually aren’t there. You can also add music files from your PC.',
   },
   th: {
     title: 'เพลย์ลิสต์ / คิว', hint: 'ซ่อนเมื่อเมาส์ออกจากแถบ', queue: 'คิวปัจจุบัน', playlists: 'เพลย์ลิสต์', library: 'คลังเพลง',
@@ -27,6 +29,8 @@ const TEXT = {
     bgPick: 'เลือกรูป', failed: 'เชื่อมต่อ Audius ไม่ได้', add: 'เพิ่มในคิว', playAll: 'เล่นทั้งหมด',
     repeatOne: 'เล่นซ้ำเพลงเดียว', repeatAll: 'เล่นซ้ำทั้งหมด', repeatOff: 'ไม่เล่นซ้ำ', loading: 'กำลังโหลดเพลงมาแรง…',
     queueBtn: 'คิว', full: 'เต็มจอ', settings: 'ตั้งค่าพื้นหลัง',
+    showPanel: 'แสดงเพลย์ลิสต์และคิว', hidePanel: 'ซ่อนแถบนี้', count: 'มี {n} เพลงในคิว',
+    noResults: 'ไม่พบ “{q}” ใน Audius', sourceNote: 'เพลงมาจาก Audius บริการเพลงฟรีที่ศิลปินอัปโหลดเพลงเอง (ส่วนใหญ่เป็นศิลปินอิสระและเพลงอิเล็กทรอนิกส์) เพลงจากค่ายใหญ่มักไม่มี เพิ่มไฟล์เพลงจากเครื่องได้ด้วย',
   },
 } as const;
 
@@ -94,9 +98,22 @@ export function PlayerView({ player }: { player: Player }) {
     }
   });
   const [results, setResults] = useState<Track[]>([]);
-  // The queue panel slides away when the pointer leaves it, and comes back from the left edge.
-  const [panel, setPanel] = useState(true);
-  const hideTimer = useRef<number | undefined>(undefined);
+  // The queue panel opens and closes with a button (remembered), never on its own.
+  const [panel, setPanelState] = useState(() => {
+    try {
+      return localStorage.getItem('asm:player:panel') !== 'closed';
+    } catch {
+      return true;
+    }
+  });
+  const setPanel = (open: boolean) => {
+    setPanelState(open);
+    try {
+      localStorage.setItem('asm:player:panel', open ? 'open' : 'closed');
+    } catch {
+      /* ignore */
+    }
+  };
   const [menu, setMenu] = useState(false);
   const [q, setQ] = useState('');
   const [err, setErr] = useState(false);
@@ -111,9 +128,19 @@ export function PlayerView({ player }: { player: Player }) {
     }
   }, [lists]);
 
-  const load = (fn: () => Promise<Track[]>) => {
+  // The query whose results are shown ('' for Trending), and whether a request is running.
+  const [shownQuery, setShownQuery] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const load = (fn: () => Promise<Track[]>, query = '') => {
     setErr(false);
-    fn().then(setResults).catch(() => setErr(true));
+    setLoading(true);
+    fn()
+      .then((r) => {
+        setResults(r);
+        setShownQuery(query);
+      })
+      .catch(() => setErr(true))
+      .finally(() => setLoading(false));
   };
   useEffect(() => {
     if (tab === 'library' && results.length === 0 && !q) load(audiusTrending);
@@ -132,16 +159,6 @@ export function PlayerView({ player }: { player: Player }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const showPanel = () => {
-    window.clearTimeout(hideTimer.current);
-    setPanel(true);
-  };
-  const hidePanelSoon = () => {
-    window.clearTimeout(hideTimer.current);
-    if (current) hideTimer.current = window.setTimeout(() => setPanel(false), 900);
-  };
-  useEffect(() => () => window.clearTimeout(hideTimer.current), []);
 
   const fullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -211,16 +228,25 @@ export function PlayerView({ player }: { player: Player }) {
       />
       <div className="player-shade" />
 
-      <div className="panel-edge" onMouseEnter={showPanel} />
-      <aside className={`queue-panel ${panel ? '' : 'hidden'}`} onMouseEnter={showPanel} onMouseLeave={hidePanelSoon}>
+      {!panel && (
+        <button className="panel-open-btn" onClick={() => setPanel(true)} title={x.showPanel} aria-label={x.showPanel}>
+          <PanelLeftOpen size={18} />
+        </button>
+      )}
+      <aside className={`queue-panel ${panel ? '' : 'hidden'}`} aria-hidden={!panel}>
         <header>
           <div>
             <h2>{x.title}</h2>
-            <p>{x.hint}</p>
+            <p>{queue.length ? x.count.replace('{n}', String(queue.length)) : x.queue}</p>
           </div>
-          <button className="btn-small" onClick={player.shuffle}>
-            <Shuffle size={13} /> {x.shuffle}
-          </button>
+          <div className="panel-head-actions">
+            <button className="btn-small" onClick={player.shuffle}>
+              <Shuffle size={13} /> {x.shuffle}
+            </button>
+            <button className="icon-btn" onClick={() => setPanel(false)} title={x.hidePanel} aria-label={x.hidePanel}>
+              <PanelLeftClose size={17} />
+            </button>
+          </div>
         </header>
         <nav className="pills">
           {(['queue', 'playlists', 'library'] as Tab[]).map((k) => (
@@ -279,7 +305,7 @@ export function PlayerView({ player }: { player: Player }) {
               className="lib-search"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (q.trim()) load(() => audiusSearch(q.trim()));
+                if (q.trim()) load(() => audiusSearch(q.trim()), q.trim());
               }}
             >
               <Search size={14} />
@@ -296,9 +322,14 @@ export function PlayerView({ player }: { player: Player }) {
             </div>
             <div className="track-list">
               {err && <p className="hint pad">{x.failed}</p>}
+              {loading && <p className="hint pad">{x.loading}</p>}
+              {!err && !loading && shownQuery && results.length === 0 && (
+                <p className="hint pad">{x.noResults.replace('{q}', shownQuery)}</p>
+              )}
               {results.map((t) => (
                 <TrackRow key={t.id} track={t} active={current?.id === t.id} onPlay={() => player.playTrack(t, results)} onAdd={() => player.addToQueue([t])} addLabel={x.add} />
               ))}
+              <p className="hint pad source-note">{x.sourceNote}</p>
             </div>
           </>
         )}
@@ -392,7 +423,7 @@ export function PlayerView({ player }: { player: Player }) {
           <button className="icon-btn" onClick={() => player.next()} aria-label="Next">
             <SkipForward size={19} />
           </button>
-          <button className={`icon-btn ${panel ? 'on' : ''}`} onClick={() => setPanel((p) => !p)} title={x.queueBtn} aria-label={x.queueBtn}>
+          <button className={`icon-btn ${panel ? 'on' : ''}`} onClick={() => setPanel(!panel)} title={x.queueBtn} aria-label={x.queueBtn}>
             <ListMusic size={18} />
           </button>
           <button className="icon-btn" onClick={player.shuffle} title={x.shuffle} aria-label={x.shuffle}>

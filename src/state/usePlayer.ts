@@ -12,6 +12,12 @@ export interface Track {
 
 export type Repeat = 'off' | 'all' | 'one';
 
+interface SystemVolumeApi {
+  getSystemVolume(): Promise<{ volume: number; muted: boolean } | null>;
+  setSystemVolume(volume: number): void;
+  onSystemVolume(cb: (v: { volume: number; muted: boolean }) => void): () => void;
+}
+
 const read = <T,>(key: string, fallback: T): T => {
   try {
     const raw = localStorage.getItem(key);
@@ -36,7 +42,7 @@ export function usePlayer() {
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(() => read('asm:player:volume', 80));
+  const [volume, setVolumeState] = useState(() => read('asm:player:volume', 80));
   const [repeat, setRepeat] = useState<Repeat>(() => read<Repeat>('asm:player:repeat', 'all'));
   const [liked, setLiked] = useState<string[]>(() => read<string[]>('asm:player:liked', []));
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -90,9 +96,34 @@ export function usePlayer() {
     else a.pause();
   }, [playing, url]);
 
+  // In the Windows app the slider *is* the Windows volume (keys, taskbar and slider all agree),
+  // so the music itself plays at full level. On the web it's the page's own volume.
+  const sys = (window as any).ambient?.getSystemVolume ? ((window as any).ambient as SystemVolumeApi) : null;
+  const draggedAt = useRef(0);
   useEffect(() => {
-    if (audio.current) audio.current.volume = volume / 100;
-  }, [volume]);
+    if (!sys) return;
+    const apply = (l: { volume: number; muted: boolean } | null) => {
+      // While the slider is being dragged, a slightly older reading must not pull it back.
+      if (l && Date.now() - draggedAt.current > 600) setVolumeState(l.muted ? 0 : Math.round(l.volume * 100));
+    };
+    void sys.getSystemVolume().then(apply);
+    return sys.onSystemVolume(apply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setVolume = useCallback(
+    (v: number) => {
+      setVolumeState(v);
+      if (sys) {
+        draggedAt.current = Date.now();
+        sys.setSystemVolume(v / 100);
+      }
+    },
+    [sys],
+  );
+
+  useEffect(() => {
+    if (audio.current) audio.current.volume = sys ? 1 : volume / 100;
+  }, [volume, sys]);
 
   useEffect(() => {
     const a = audio.current;
@@ -180,7 +211,7 @@ export function usePlayer() {
       queue, index, current, playing, setPlaying, time, duration, volume, setVolume, repeat, cycleRepeat,
       liked, toggleLike, next, prev, seek, playTrack, addToQueue, shuffle, clear, setIndex,
     }),
-    [queue, index, current, playing, time, duration, volume, repeat, liked, next, prev, seek, playTrack, addToQueue, shuffle, clear, cycleRepeat, toggleLike],
+    [queue, index, current, playing, time, duration, volume, setVolume, repeat, liked, next, prev, seek, playTrack, addToQueue, shuffle, clear, cycleRepeat, toggleLike],
   );
 }
 
