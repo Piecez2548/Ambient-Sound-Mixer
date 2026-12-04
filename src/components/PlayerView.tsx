@@ -264,7 +264,9 @@ export function PlayerView({ player }: { player: Player }) {
 
   // The coverflow: the current song large, up to four either side fading out.
   const slots = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((o) => ({ o, track: queue[index + o] }));
-  const bgImage = bg ?? current?.cover ?? null;
+  // Your picture is the background only in the Background picture style; the others use the song.
+  const ownBg = nowStyle === 'image' ? bg : null;
+  const bgImage = ownBg ?? current?.cover ?? null;
   const total = player.duration || current?.duration || 0;
   const pct = total ? Math.min(100, (player.time / total) * 100) : 0;
   const liked = !!current && player.liked.includes(current.id);
@@ -276,7 +278,7 @@ export function PlayerView({ player }: { player: Player }) {
 
   return (
     <OpenArtist.Provider value={openArtist}>
-    <div className={`player-view ${menu ? 'rpanel-open' : ''} ${mvFull ? 'mv-full' : ''} ${bg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''} view-${view.kind} style-${nowStyle}`}>
+    <div className={`player-view ${menu ? 'rpanel-open' : ''} ${mvFull ? 'mv-full' : ''} ${ownBg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''} view-${view.kind} style-${nowStyle}`}>
       {/* The colour layer underneath shows through if the picture fails to load. */}
       <div
         className="player-bg"
@@ -344,22 +346,6 @@ export function PlayerView({ player }: { player: Player }) {
         </section>
       ) : view.kind === 'now' && nowStyle === 'image' ? (
         <section className="now-image" aria-label={x.now}>
-          <div className="ni-tools">
-            {bg ? (
-              <>
-                <button className="pill-btn" onClick={() => bgRef.current?.click()}>
-                  <ImagePlus size={15} /> {x.bgChange}
-                </button>
-                <button className="pill-btn" onClick={() => setPicture(null)}>
-                  <Trash2 size={15} /> {x.bgRemove}
-                </button>
-              </>
-            ) : (
-              <button className="pill-btn primary" onClick={() => bgRef.current?.click()}>
-                <ImagePlus size={16} /> {x.bgPick}
-              </button>
-            )}
-          </div>
           {subs && <LiveLyrics player={player} className="ll-image" />}
           {current && (
             <div className="ni-card">
@@ -471,6 +457,7 @@ export function PlayerView({ player }: { player: Player }) {
               />
             </section>
 
+            {nowStyle === 'image' && (
             <section>
               <h3>{x.bg}</h3>
               <div className="rp-row">
@@ -485,6 +472,7 @@ export function PlayerView({ player }: { player: Player }) {
               </div>
               <p className="rp-note">{bg ? x.bgNoteOwn : x.bgNoteAuto}</p>
             </section>
+            )}
 
             <section title={x.fadeNote}>
               <h3>{x.fade}</h3>
