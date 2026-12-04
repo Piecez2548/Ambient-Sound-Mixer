@@ -3308,6 +3308,16 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   height: 200px; /* YouTube's minimum embed size is 200x200 */
   border-radius: 10px;
 }
+.check-row {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  cursor: pointer;
+}
+.check-row input {
+  accent-color: var(--accent);
+}
 .import-tabs {
   margin: 0 0 14px;
 }

@@ -443,6 +443,11 @@ export function PlayerView({ player }: { player: Player }) {
             setSpotify(false);
             open({ kind: 'playlist', id });
           }}
+          onLiked={(tracks) => {
+            player.addLiked(tracks);
+            setSpotify(false);
+            open({ kind: 'playlist', id: 'liked' });
+          }}
         />
       )}
       {mini && (

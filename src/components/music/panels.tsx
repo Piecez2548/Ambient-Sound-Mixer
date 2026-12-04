@@ -144,9 +144,18 @@ export function LibraryPanel({
 // ---------- importing a playlist: CSV file, a pasted list, a YouTube playlist, or a Spotify link ----------
 type ImportTab = 'csv' | 'text' | 'youtube' | 'spotify';
 
-export function ImportDialog({ library, onDone, onClose }: { library: Library; onDone: (id: string) => void; onClose: () => void }) {
+export function ImportDialog({
+  library, onDone, onClose, onLiked,
+}: {
+  library: Library;
+  onDone: (id: string) => void;
+  onClose: () => void;
+  /** Songs from a "Liked Songs" export go to Liked Songs instead of a new playlist. */
+  onLiked: (tracks: Track[]) => void;
+}) {
   const x = useText();
   const [tab, setTab] = useState<ImportTab>('csv');
+  const [toLiked, setToLiked] = useState(false);
   const [link, setLink] = useState('');
   const [text, setText] = useState('');
   const [name, setName] = useState('');
@@ -181,7 +190,14 @@ export function ImportDialog({ library, onDone, onClose }: { library: Library; o
     run(async () => {
       const songs = parsePlaylistCsv(await file.text());
       const id = listId();
-      finish(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || x.playlist, songs.map((t, i) => lookupTrack(t, i, id, 'Import')));
+      const name = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      const tracks = songs.map((t, i) => lookupTrack(t, i, id, 'Import'));
+      // Exportify names a Liked Songs export "liked" / "liked songs".
+      if (toLiked || /^liked( songs)?$/i.test(name)) {
+        if (!tracks.length) return setError(x.importEmpty);
+        return onLiked(tracks);
+      }
+      finish(name || x.playlist, tracks);
     });
 
   const submit = () =>
@@ -234,6 +250,10 @@ export function ImportDialog({ library, onDone, onClose }: { library: Library; o
               <Download size={20} />
               <span>{busy ? x.importing : x.csvDrop}</span>
             </div>
+            <label className="check-row">
+              <input type="checkbox" checked={toLiked} onChange={(e) => setToLiked(e.target.checked)} />
+              <span>{x.csvToLiked}</span>
+            </label>
             <input
               ref={fileRef}
               type="file"

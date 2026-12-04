@@ -457,6 +457,16 @@ export function usePlayer() {
     [queue],
   );
 
+  /** Add many songs to Liked Songs at once (an imported "Liked Songs" export), in their order, before the rest. */
+  const addLiked = useCallback((tracks: Track[]) => {
+    setLikedTracks((l) => {
+      const have = new Set(l.map((t) => t.id));
+      const names = new Set(l.map((t) => `${t.artist}|${t.title}`.toLowerCase()));
+      const add = tracks.filter((t) => !have.has(t.id) && !names.has(`${t.artist}|${t.title}`.toLowerCase()));
+      return [...add, ...l];
+    });
+  }, []);
+
   // OS media keys / overlay.
   useEffect(() => {
     if (!('mediaSession' in navigator) || !current) return;
@@ -474,10 +484,10 @@ export function usePlayer() {
   return useMemo(
     () => ({
       queue, index, current, playing, setPlaying, time, duration, volume, setVolume, repeat, cycleRepeat,
-      liked, likedTracks, toggleLike, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
+      liked, likedTracks, toggleLike, addLiked, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
       removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay, fade, setFade, sleep, setSleep,
     }),
-    [queue, index, current, playing, time, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, history, resolving,
+    [queue, index, current, playing, time, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, addLiked, history, resolving,
       next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat, autoplay,
       fade, sleep],
   );

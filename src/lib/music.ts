@@ -129,7 +129,7 @@ export async function youtubeSearch(q: string): Promise<Track[]> {
   const hit = storage.get<{ at: number; items: Song[] }>(key);
   if (hit && Date.now() - hit.at < 14 * DAY) return hit.items.map(toTrack);
   const { items } = await call<{ items: Song[] }>({ q });
-  storage.set(key, { at: Date.now(), items });
+  if (items.length) storage.set(key, { at: Date.now(), items }); // an empty answer is worth asking again
   return items.map(toTrack);
 }
 
@@ -333,6 +333,25 @@ export function spotifyImport(link: string): Promise<SpotifyList> {
   return call<SpotifyList>({ spotify: link.trim() });
 }
 
+/**
+ * What to search YouTube for an imported song. Spotify names carry notes that YouTube titles
+ * don't: ` - From "Some Movie"`, `[From "..."]`, `(feat. X)`, ` - Remastered 2011`, ` - Live`.
+ * Only the first two artists are used.
+ */
+export function searchText(title: string, artist: string, titleFirst = false) {
+  const t = title
+    .replace(/\s*[([]\s*(?:from|feat\.?|ft\.?|with)\s[^)\]]*[)\]]/gi, '')
+    .replace(/\s+-\s+(?:from\s.*|.*\bremaster(?:ed)?\b.*|.*\bversion\b.*|live\b.*|radio edit.*|single edit.*|mono|stereo)$/i, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  const a = artist
+    .split(/,\s*/)
+    .slice(0, 2)
+    .join(' ')
+    .trim();
+  return (titleFirst ? `${t || title} ${a}` : `${a} ${t || title}`).trim();
+}
+
 /** Imported songs carry only a name; the YouTube video is looked up when the song is about to play. */
 export function lookupTrack(t: SpotifyList['tracks'][number], i: number, listId: string, source = 'Spotify'): Track {
   return {
@@ -341,7 +360,7 @@ export function lookupTrack(t: SpotifyList['tracks'][number], i: number, listId:
     artist: t.artist || '—',
     cover: t.cover,
     url: '',
-    query: `${t.artist} ${t.title}`.trim(),
+    query: searchText(t.title, t.artist),
     duration: t.duration || undefined,
     source,
   };
@@ -362,7 +381,13 @@ export async function resolveLookup(track: Track): Promise<Track | null> {
     query: undefined,
   });
   if (known) return pick(known);
-  const results = await youtubeSearch(track.query);
+  let results = await youtubeSearch(track.query);
+  // Nothing found: YouTube's search can depend on word order ("PHUMIN นายหญิง" found nothing,
+  // "นายหญิง PHUMIN" found the MV). One more try with the title first.
+  if (!results.length && track.artist && track.artist !== '—') {
+    const again = searchText(track.title, track.artist, true);
+    if (again.toLowerCase() !== track.query.toLowerCase()) results = await youtubeSearch(again);
+  }
   if (!results.length) return null;
   const want = track.duration ?? 0;
   const best =

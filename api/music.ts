@@ -300,7 +300,9 @@ export async function GET(request: Request) {
       if (hit) return json({ items: hit }, 200, { 'Cache-Control': 'public, s-maxage=604800', 'X-Search-Cache': 'redis' });
       const items = await searchSongs(q);
       if (items.length) await cachePut(key, items, 30 * 86400);
-      return json({ items }, 200, { 'Cache-Control': 'public, s-maxage=604800', 'X-Search-Cache': 'miss' });
+      // An empty answer may be a passing hiccup: the CDN keeps it for minutes, not a week.
+      const cdn = items.length ? 'public, s-maxage=604800' : 'public, s-maxage=600';
+      return json({ items }, 200, { 'Cache-Control': cdn, 'X-Search-Cache': 'miss' });
     }
     if (region) {
       if (!/^[A-Z]{2}$/.test(region)) return json({ error: 'Bad region' }, 400);

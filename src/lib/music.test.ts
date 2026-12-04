@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parsePlaylistCsv, parseSongList, primaryArtist, similarTracks, songKey, splitTitle } from './music';
+import {
+  lookupTrack, parsePlaylistCsv, parseSongList, primaryArtist, resolveLookup, searchText, similarTracks, songKey, splitTitle,
+} from './music';
 import type { Track } from '../state/usePlayer';
 
 describe('splitTitle: YouTube titles as song + artist', () => {
@@ -53,6 +55,49 @@ describe('parsePlaylistCsv', () => {
   it('gives nothing without a title column', () => {
     expect(parsePlaylistCsv('a,b\n1,2')).toEqual([]);
     expect(parsePlaylistCsv('')).toEqual([]);
+  });
+});
+
+describe('searchText: what YouTube is searched for, for an imported song', () => {
+  // Names from a real Exportify export.
+  it.each([
+    ['ฟ้า - From "ดุจอัปสร"', 'KONGTHAP PEAK', 'KONGTHAP PEAK ฟ้า'],
+    ['เหมือนวิวาห์ (Rain wedding) [From "วิมานหนาม"]', 'Jeff Satur', 'Jeff Satur เหมือนวิวาห์ (Rain wedding)'],
+    ['คนเดียวในจักรวาล - From "Last Meal Universe อาหารมื้อสุดท้าย"', 'Gun Napat', 'Gun Napat คนเดียวในจักรวาล'],
+    ['ย้ายป่า (feat. หงา คาราวาน, เบย์ Southern Boys, ไววิทย์)', 'คณะขวัญใจ, หงา คาราวาน, ไววิทย์, เบย์ Southern Boys', 'คณะขวัญใจ หงา คาราวาน ย้ายป่า'],
+    ['Wonderwall - Remastered 2014', 'Oasis', 'Oasis Wonderwall'],
+    ['คำที่เกินจะกล่าว (Unplug version)', 'วสันต์17, แมว จิรศักดิ์', 'วสันต์17 แมว จิรศักดิ์ คำที่เกินจะกล่าว (Unplug version)'],
+    ['Animal I Have Become', 'Three Days Grace', 'Three Days Grace Animal I Have Become'],
+  ])('%s', (title, artist, want) => {
+    expect(searchText(title, artist)).toBe(want);
+  });
+  it('can put the title first (the retry when nothing is found)', () => {
+    expect(searchText('นายหญิง', 'PHUMIN', true)).toBe('นายหญิง PHUMIN');
+  });
+});
+
+describe('resolveLookup', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('retries with the title first when the first search finds nothing, and picks the right length', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const q = new URL(url).searchParams.get('q')!;
+        asked.push(q);
+        const items = q.startsWith('PHUMIN')
+          ? []
+          : [
+              { id: 'live', title: 'นายหญิง - PHUMIN [Live]', channel: 'x', thumbnail: '', duration: 307 },
+              { id: 'mv', title: 'นายหญิง - Phumin [OFFICIAL MV]', channel: 'Phumin', thumbnail: '', duration: 413 },
+            ];
+        return new Response(JSON.stringify({ items }), { status: 200 });
+      }),
+    );
+    const t = lookupTrack({ title: 'นายหญิง', artist: 'PHUMIN', cover: null, duration: 414 }, 0, 'l', 'Import');
+    const found = await resolveLookup(t);
+    expect(asked).toEqual(['PHUMIN นายหญิง', 'นายหญิง PHUMIN']);
+    expect(found?.videoId).toBe('mv');
   });
 });
 
