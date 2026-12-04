@@ -1,7 +1,7 @@
 {
   "name": "ambient-sound-mixer",
   "productName": "Ambient Sound Mixer",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "license": "MIT",
   "private": true,
   "description": "Music player and ambient sound mixer: Audius streaming and local files, plus YouTube ambient sounds with per-sound volume and a sleep timer.",
