@@ -46,15 +46,75 @@ function useSmoothTime(player: Player) {
 /** Seconds a line shows before its time. */
 const LEAD = 0.6;
 
+// ---------- timing: lyrics are timed to the audio release; a music video can differ ----------
+// Many music videos open with a scene before the song (here: a 4:52 video of a 4:06 song). When
+// the video is clearly longer than the recording the lyrics were timed to, the extra time is
+// taken to be an intro and the lyrics wait for it. The user can adjust it either way ([ and ], or
+// the Customize panel); that's remembered per video.
+const listeners = new Set<() => void>();
+const autoOffsets = new Map<string, number>();
+const offsetKey = (track: Track) => `asm:lyrics:offset:${track.videoId ?? track.id}`;
+
+function storedOffset(track: Track): number | null {
+  try {
+    const v = localStorage.getItem(offsetKey(track));
+    return v === null ? null : Number(v);
+  } catch {
+    return null;
+  }
+}
+
+/** The shift applied to this song's lyrics (seconds; positive = later). */
+export function lyricOffset(track: Track | null) {
+  if (!track) return 0;
+  return storedOffset(track) ?? autoOffsets.get(track.videoId ?? track.id) ?? 0;
+}
+
+/** Nudge (or reset, with `to: 0`… or the automatic guess with `to: null`) this song's lyrics timing. */
+export function setLyricOffset(track: Track, to: number | null) {
+  try {
+    if (to === null) localStorage.removeItem(offsetKey(track));
+    else localStorage.setItem(offsetKey(track), String(Math.round(to * 100) / 100));
+  } catch {
+    /* storage blocked: lasts this session only */
+  }
+  listeners.forEach((f) => f());
+}
+
+/** Re-renders when any song's lyrics timing changes. */
+export function useLyricOffset(track: Track | null) {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const f = () => bump((n) => n + 1);
+    listeners.add(f);
+    return () => void listeners.delete(f);
+  }, []);
+  return lyricOffset(track);
+}
+
 export function LiveLyrics({ player, className = '' }: { player: Player; className?: string }) {
-  const lyrics = useLyrics(player.current);
+  const track = player.current;
+  const lyrics = useLyrics(track);
   const time = useSmoothTime(player);
+  // The automatic guess for this video (see above), once the lyrics and the video's length are known.
+  const videoLength = player.duration || track?.duration || 0;
+  const extra = lyrics?.duration && videoLength ? videoLength - lyrics.duration : 0;
+  if (track) {
+    const id = track.videoId ?? track.id;
+    const guess = extra > 8 ? extra : 0;
+    if (autoOffsets.get(id) !== guess) {
+      autoOffsets.set(id, guess);
+      queueMicrotask(() => listeners.forEach((f) => f()));
+    }
+  }
+  const offset = useLyricOffset(track);
   const lines = lyrics?.synced?.filter((l, i, all) => l.text || all[i - 1]?.text) ?? null;
   if (!lines || !lines.length) return null;
 
   // The line being sung: the last one that has started. Shown LEAD seconds early: the eye needs a
   // moment to read it, and YouTube's reported time trails what you hear by a little.
-  const t = time + LEAD;
+  const songTime = time - offset;
+  const t = songTime + LEAD;
   let i = -1;
   for (let k = 0; k < lines.length; k++) {
     if (lines[k].at <= t) i = k;
@@ -67,7 +127,7 @@ export function LiveLyrics({ player, className = '' }: { player: Player; classNa
   // runs on real time (no lead), so it follows the voice.
   const start = lines[i]?.at ?? 0;
   const end = lines[i + 1]?.at ?? start + 5;
-  const p = i < 0 ? 0 : Math.min(1, Math.max(0, (time - start) / Math.max(0.5, end - start - 0.3)));
+  const p = i < 0 ? 0 : Math.min(1, Math.max(0, (songTime - start) / Math.max(0.5, end - start - 0.3)));
   return (
     <div className={`live-lyrics ${className}`} aria-live="polite">
       <p className="ll-prev" key={`p${i}`}>

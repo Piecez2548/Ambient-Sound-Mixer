@@ -11,7 +11,7 @@ import { ArtistName, Cover, fmt, gradient, OpenArtist, useText } from './music/c
 import { ArtistPage, HomePage, PlaylistPage, SearchPage, type View } from './music/pages';
 import { Modal } from './Modal';
 import { LibraryPanel, NowPlayingOverlay, ImportDialog, VideoSlot } from './music/panels';
-import { LiveLyrics } from './music/LiveLyrics';
+import { LiveLyrics, lyricOffset, setLyricOffset, useLyricOffset } from './music/LiveLyrics';
 import { CropImage } from './music/CropImage';
 
 const readLS = (k: string) => {
@@ -83,6 +83,7 @@ export function PlayerView({ player }: { player: Player }) {
     const s = readLS('asm:player:nowStyle');
     return s === 'video' || s === 'image' ? s : 'cards';
   });
+  const lyricsShift = useLyricOffset(current);
   // Lyrics as subtitles on Now Playing (on unless turned off).
   const [subs, setSubs] = useState(() => readLS('asm:player:subs') !== 'off');
   const toggleSubs = () => {
@@ -197,6 +198,9 @@ export function PlayerView({ player }: { player: Player }) {
       // Letters by physical key (e.code), so they work with the Thai keyboard layout too.
       else if (e.code === 'KeyL' && cur) p.toggleLike(cur);
       else if (e.code === 'KeyR') p.cycleRepeat();
+      // [ and ]: lyrics half a second earlier / later (for music videos timed differently).
+      else if (e.code === 'BracketLeft' && cur) setLyricOffset(cur, lyricOffset(cur) - 0.5);
+      else if (e.code === 'BracketRight' && cur) setLyricOffset(cur, lyricOffset(cur) + 0.5);
       else if (e.code === 'Slash' && e.shiftKey) setKeysHelp(true);
       else if (e.code === 'Slash') open({ kind: 'search' });
       else done = false;
@@ -314,11 +318,11 @@ export function PlayerView({ player }: { player: Player }) {
               </div>
               {mvFull ? (
                 <div className="nv-full-tools">
-                  <button className="pill-btn" onClick={toggleSubs} title={subs ? x.subsOff : x.subsOn}>
-                    <Captions size={15} /> {subs ? x.on : x.off}
+                  <button className={subs ? '' : 'off'} onClick={toggleSubs} title={subs ? x.subsOff : x.subsOn} aria-label={x.subs} aria-pressed={subs}>
+                    <Captions size={16} />
                   </button>
-                  <button className="pill-btn" onClick={() => setMvFull(false)} title={x.mvExit}>
-                    <Minimize size={15} /> {x.mvExit}
+                  <button onClick={() => setMvFull(false)} title={x.mvExit} aria-label={x.mvExit}>
+                    <Minimize size={15} />
                   </button>
                 </div>
               ) : (
@@ -441,6 +445,23 @@ export function PlayerView({ player }: { player: Player }) {
 
             <section>
               <Toggle on={subs} onChange={toggleSubs} icon={Captions} label={x.subs} note={x.subsNote} />
+              {subs && current && (
+                <div className="rp-offset">
+                  <span>{x.subsTiming}</span>
+                  <div className="rp-chips">
+                    <button onClick={() => setLyricOffset(current, lyricsShift - 0.5)} title={x.subsEarlier} aria-label={x.subsEarlier}>
+                      −0.5
+                    </button>
+                    <b>{`${lyricsShift > 0 ? '+' : ''}${lyricsShift.toFixed(1)} ${x.secShort}`}</b>
+                    <button onClick={() => setLyricOffset(current, lyricsShift + 0.5)} title={x.subsLater} aria-label={x.subsLater}>
+                      +0.5
+                    </button>
+                    <button onClick={() => setLyricOffset(current, null)} title={x.subsAutoNote}>
+                      {x.subsAuto}
+                    </button>
+                  </div>
+                </div>
+              )}
               <Toggle
                 on={player.autoplay}
                 onChange={() => player.setAutoplay(!player.autoplay)}

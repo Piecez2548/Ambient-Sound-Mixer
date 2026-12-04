@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, MoreHorizontal, PanelLeftClose, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
-import { findLyrics, type Lyrics } from '../../lib/lyrics';
+import type { Lyrics } from '../../lib/lyrics';
+import { useLyricOffset, useLyrics } from './LiveLyrics';
 import { lookupTrack, MusicError, parsePlaylistCsv, parseSongList, spotifyImport, youtubePlaylist } from '../../lib/music';
 import { registerSlot } from '../../lib/videoHost';
 import type { Player, Track } from '../../state/usePlayer';
@@ -422,22 +423,16 @@ export function ImportDialog({
 export function NowPlayingOverlay({ player, library, onClose }: { player: Player; library: Library; onClose: () => void }) {
   const x = useText();
   const t = player.current;
-  const [lyrics, setLyrics] = useState<Lyrics | null | 'loading'>('loading');
-  useEffect(() => {
-    if (!t || t.query) return;
-    let live = true;
-    setLyrics('loading');
-    findLyrics(t.title, t.artist, t.duration).then((l) => live && setLyrics(l));
-    return () => {
-      live = false;
-    };
-  }, [t?.id, t?.query]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Same lyrics and timing shift as the subtitles (LiveLyrics), so the two always agree.
+  const found = useLyrics(t);
+  const lyrics: Lyrics | null | 'loading' = found === undefined ? 'loading' : found;
+  const shift = useLyricOffset(t);
 
   // The synced line being sung, kept in view.
   const lineRefs = useRef<(HTMLParagraphElement | null)[]>([]);
   const synced = lyrics && lyrics !== 'loading' ? lyrics.synced : null;
   let active = -1;
-  if (synced) for (let i = 0; i < synced.length && synced[i].at <= player.time + 0.3; i++) active = i;
+  if (synced) for (let i = 0; i < synced.length && synced[i].at <= player.time - shift + 0.6; i++) active = i;
   useEffect(() => {
     if (active >= 0) lineRefs.current[active]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [active]);

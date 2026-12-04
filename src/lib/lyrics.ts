@@ -5,6 +5,8 @@ export interface Lyrics {
   /** Time-synced lines (seconds), when the database has them. */
   synced: { at: number; text: string }[] | null;
   plain: string | null;
+  /** Length of the recording the timings belong to (seconds). */
+  duration?: number;
 }
 
 interface LrcItem {
@@ -29,7 +31,7 @@ function parseLrc(lrc: string) {
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 export async function findLyrics(title: string, artist: string, duration?: number): Promise<Lyrics | null> {
-  const key = `asm:lyrics:${norm(artist)}|${norm(title)}`;
+  const key = `asm:lyrics:v2:${norm(artist)}|${norm(title)}`;
   const known = storage.get<Lyrics | 0>(key);
   if (known !== undefined) return known || null;
   let items: LrcItem[] = [];
@@ -48,7 +50,7 @@ export async function findLyrics(title: string, artist: string, duration?: numbe
   const best =
     items.find((i) => i.syncedLyrics && close(i)) ?? items.find((i) => i.syncedLyrics) ?? items.find((i) => i.plainLyrics) ?? null;
   const result: Lyrics | null = best
-    ? { synced: best.syncedLyrics ? parseLrc(best.syncedLyrics) : null, plain: best.plainLyrics }
+    ? { synced: best.syncedLyrics ? parseLrc(best.syncedLyrics) : null, plain: best.plainLyrics, duration: best.duration }
     : null;
   storage.set(key, result ?? 0);
   return result;
