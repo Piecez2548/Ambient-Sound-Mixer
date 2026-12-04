@@ -153,7 +153,15 @@ let spotifyToken: { value: string; until: number } | null = null;
 async function spotifyAuth() {
   const id = process.env.SPOTIFY_CLIENT_ID?.trim();
   const secret = process.env.SPOTIFY_CLIENT_SECRET?.trim();
-  if (!id || !secret) throw Object.assign(new Error('Spotify import isn’t set up on the server yet'), { status: 503, reason: 'spotifyNotConfigured' });
+  if (!id || !secret) {
+    // Names only (never values), so a missing or misnamed variable is easy to spot.
+    const missing = [!id && 'SPOTIFY_CLIENT_ID', !secret && 'SPOTIFY_CLIENT_SECRET'].filter(Boolean).join(', ');
+    const similar = Object.keys(process.env).filter((k) => /spotify/i.test(k));
+    throw Object.assign(
+      new Error(`Spotify import isn’t set up on the server yet (missing ${missing}${similar.length ? `; found ${similar.join(', ')}` : ''})`),
+      { status: 503, reason: 'spotifyNotConfigured' },
+    );
+  }
   if (spotifyToken && Date.now() < spotifyToken.until) return spotifyToken.value;
   const res = await fetch('https://accounts.spotify.com/api/token', {
     method: 'POST',
