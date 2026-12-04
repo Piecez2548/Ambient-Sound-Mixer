@@ -4,6 +4,7 @@ version = "0.8.0"
 description = "Music player and ambient sound mixer"
 authors = ["Piecez2548"]
 edition = "2021"
+license = "MIT"
 
 [lib]
 name = "app_lib"
