@@ -62,14 +62,16 @@ export function TitleBar({ playing, count, extra, sync, onOpenSync, update, mode
         <span className="brand-mark">
           <AudioLines size={15} />
         </span>
-        Ambient Sound Mixer
+        <span className="brand-name">Ambient Sound Mixer</span>
       </div>
       <div className="mode-switch" role="group" aria-label="Mode">
         <button className={mode === 'player' ? 'active' : ''} onClick={() => onMode('player')} aria-pressed={mode === 'player'}>
-          {lang === 'th' ? 'เครื่องเล่นเพลง' : 'Music player'}
+          <span className="long">{lang === 'th' ? 'เครื่องเล่นเพลง' : 'Music player'}</span>
+          <span className="short">{lang === 'th' ? 'เพลง' : 'Music'}</span>
         </button>
         <button className={mode === 'mixer' ? 'active' : ''} onClick={() => onMode('mixer')} aria-pressed={mode === 'mixer'}>
-          {lang === 'th' ? 'เสียงบรรยากาศ' : 'Ambient mixer'}
+          <span className="long">{lang === 'th' ? 'เสียงบรรยากาศ' : 'Ambient mixer'}</span>
+          <span className="short">{lang === 'th' ? 'บรรยากาศ' : 'Ambient'}</span>
         </button>
       </div>
       <div className="titlebar-status" data-tauri-drag-region>

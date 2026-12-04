@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Heart, House, ImagePlus, Infinity as InfinityIcon, Keyboard, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
+  Heart, House, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
@@ -28,15 +28,29 @@ const writeLS = (k: string, v: string | null) => {
   }
 };
 
+const PHONE = '(max-width: 700px)';
+function useMedia(query: string) {
+  const [on, setOn] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const onChange = () => setOn(m.matches);
+    m.addEventListener('change', onChange);
+    return () => m.removeEventListener('change', onChange);
+  }, [query]);
+  return on;
+}
+
 export function PlayerView({ player }: { player: Player }) {
   const x = useText();
   const library = useLibrary();
   const { queue, index, current, playing } = player;
   const [view, setView] = useState<View>(() => (queue.length ? { kind: 'now' } : { kind: 'home' }));
-  const [panel, setPanelState] = useState(() => readLS('asm:player:panel') !== 'closed');
+  // Phones: Your Library is a screen of its own (a tab in the bottom bar), closed to start with.
+  const isPhone = useMedia(PHONE);
+  const [panel, setPanelState] = useState(() => !matchMedia(PHONE).matches && readLS('asm:player:panel') !== 'closed');
   const setPanel = (open: boolean) => {
     setPanelState(open);
-    writeLS('asm:player:panel', open ? 'open' : 'closed');
+    if (!isPhone) writeLS('asm:player:panel', open ? 'open' : 'closed');
   };
   const [bg, setBg] = useState<string | null>(() => readLS('asm:player:bg'));
   const [menu, setMenu] = useState(false);
@@ -93,6 +107,7 @@ export function PlayerView({ player }: { player: Player }) {
 
   const open = (v: View) => {
     setView(v);
+    if (isPhone) setPanelState(false); // the page takes the screen
     mainRef.current?.scrollTo({ top: 0 });
   };
   const openArtist = (name: string) => {
@@ -200,11 +215,17 @@ export function PlayerView({ player }: { player: Player }) {
       <div className="player-shade" />
 
       <nav className="music-nav" aria-label="Music">
-        {nav.map(({ v, label, icon: Icon }) => (
-          <button key={v.kind} className={view.kind === v.kind ? 'active' : ''} onClick={() => open(v)} aria-pressed={view.kind === v.kind}>
-            <Icon size={15} /> {label}
-          </button>
-        ))}
+        {nav.map(({ v, label, icon: Icon }) => {
+          const on = view.kind === v.kind && !(isPhone && panel);
+          return (
+            <button key={v.kind} className={on ? 'active' : ''} onClick={() => open(v)} aria-pressed={on}>
+              <Icon size={15} /> <span>{label}</span>
+            </button>
+          );
+        })}
+        <button className={`nav-library ${panel ? 'active' : ''}`} onClick={() => setPanel(!panel)} aria-pressed={panel}>
+          <Library size={15} /> <span>{x.library}</span>
+        </button>
       </nav>
 
       {panel ? (

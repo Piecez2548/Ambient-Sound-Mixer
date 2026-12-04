@@ -3141,6 +3141,163 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
     overflow-y: auto;
   }
 }
+/* Short mode names for phones. */
+.mode-switch .short {
+  display: none;
+}
+/* "Your Library" is a nav tab only on phones (on wider screens it's the side panel). */
+.music-nav .nav-library {
+  display: none;
+}
+
+/* ---------- Phones: Spotify's mobile layout ----------
+   Bottom: tab bar (Now / Home / Search / Your Library), with the player bar just above it.
+   Pages and Your Library fill the space above; the title bar is slimmed down. */
+@media (max-width: 700px) {
+  .titlebar {
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .brand-name,
+  .mode-switch .long,
+  .sync-btn span {
+    display: none;
+  }
+  .mode-switch .short {
+    display: inline;
+  }
+  .titlebar > .mode-switch button {
+    padding: 5px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .titlebar-status {
+    gap: 4px;
+  }
+  .titlebar-status > .dot {
+    display: none;
+  }
+
+  .music-nav,
+  .player-view.panel-open .music-nav {
+    top: auto;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 6px;
+    border-radius: 18px;
+    background: rgba(10, 11, 16, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(22px);
+    pointer-events: auto;
+    z-index: 12;
+  }
+  .music-nav button {
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    font-size: 11px;
+    backdrop-filter: none;
+  }
+  .music-nav button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .music-nav button.active {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+  .music-nav .nav-library {
+    display: inline-flex;
+  }
+  .panel-open-btn {
+    display: none;
+  }
+
+  .player-bar,
+  .player-view.panel-open .player-bar {
+    bottom: 76px;
+    width: calc(100% - 16px);
+    padding: 10px 14px 8px;
+    gap: 6px;
+    border-radius: 20px;
+  }
+  .player-bar .bar-now {
+    justify-self: stretch;
+  }
+  .bar-controls {
+    gap: 6px;
+  }
+  .bar-controls .play-btn {
+    width: 46px;
+    height: 46px;
+  }
+
+  /* The player view runs under the 40px title bar. */
+  .music-main,
+  .player-view.panel-open .music-main {
+    top: 46px;
+    left: 8px;
+    right: 8px;
+    bottom: 236px;
+    border-radius: 16px;
+  }
+  .page {
+    padding: 16px 14px 28px;
+  }
+  .queue-panel {
+    top: 46px;
+    left: 8px;
+    right: 8px;
+    bottom: 236px;
+    width: auto;
+    z-index: 13;
+  }
+  .panel-video {
+    display: none; /* the video shows on the Now Playing card or in the corner instead */
+  }
+  .stage {
+    bottom: 250px;
+  }
+  .bg-pick {
+    bottom: 244px;
+    right: 10px;
+  }
+  .np-overlay {
+    bottom: 200px;
+  }
+  .song-row .grip,
+  .song-row .like {
+    display: none; /* more room for the title; Like is in the ⋯ menu */
+  }
+  .quick-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .quick b {
+    font-size: 12px;
+  }
+  .pl-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .pl-art {
+    width: 160px;
+    height: 160px;
+  }
+  .pl-meta h1 {
+    font-size: 32px;
+  }
+}
+
 .panel-video {
   flex: none;
   padding: 10px 12px 12px;
