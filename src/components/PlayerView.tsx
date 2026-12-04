@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Heart, House, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
+  Clapperboard, GalleryHorizontal, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Music, PanelLeftOpen, Pause, Play, Repeat, Repeat1, Search, Shuffle,
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
@@ -11,6 +11,7 @@ import { ArtistName, Cover, fmt, gradient, OpenArtist, useText } from './music/c
 import { ArtistPage, HomePage, PlaylistPage, SearchPage, type View } from './music/pages';
 import { Modal } from './Modal';
 import { LibraryPanel, NowPlayingOverlay, ImportDialog, VideoSlot } from './music/panels';
+import { LiveLyrics } from './music/LiveLyrics';
 
 const readLS = (k: string) => {
   try {
@@ -27,6 +28,13 @@ const writeLS = (k: string, v: string | null) => {
     /* too large or blocked: keep for this session */
   }
 };
+
+type NowStyle = 'cards' | 'video' | 'image';
+const NOW_STYLES: { s: NowStyle; icon: typeof Disc3 }[] = [
+  { s: 'cards', icon: GalleryHorizontal },
+  { s: 'video', icon: Clapperboard },
+  { s: 'image', icon: ImageIcon },
+];
 
 const PHONE = '(max-width: 700px)';
 function useMedia(query: string) {
@@ -53,6 +61,16 @@ export function PlayerView({ player }: { player: Player }) {
     if (!isPhone) writeLS('asm:player:panel', open ? 'open' : 'closed');
   };
   const [bg, setBg] = useState<string | null>(() => readLS('asm:player:bg'));
+  // Now Playing style: the cards (coverflow), the music video large, or your own picture with lyrics.
+  const [nowStyle, setNowStyle] = useState<NowStyle>(() => {
+    const s = readLS('asm:player:nowStyle');
+    return s === 'video' || s === 'image' ? s : 'cards';
+  });
+  const chooseStyle = (s: NowStyle) => {
+    setNowStyle(s);
+    writeLS('asm:player:nowStyle', s);
+    if (s === 'image' && !bg) bgRef.current?.click(); // pick the picture straight away
+  };
   const [menu, setMenu] = useState(false);
   const [np, setNp] = useState(false);
   const [spotify, setSpotify] = useState(false);
@@ -206,7 +224,7 @@ export function PlayerView({ player }: { player: Player }) {
 
   return (
     <OpenArtist.Provider value={openArtist}>
-    <div className={`player-view ${bg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''} view-${view.kind}`}>
+    <div className={`player-view ${bg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''} view-${view.kind} style-${nowStyle}`}>
       {/* The colour layer underneath shows through if the picture fails to load. */}
       <div
         className="player-bg"
@@ -236,7 +254,54 @@ export function PlayerView({ player }: { player: Player }) {
         </button>
       )}
 
-      {view.kind === 'now' ? (
+      {view.kind === 'now' && (
+        <div className="now-styles" role="group" aria-label={x.nowStyle}>
+          {NOW_STYLES.map(({ s, icon: Icon }) => (
+            <button key={s} className={nowStyle === s ? 'active' : ''} aria-pressed={nowStyle === s} onClick={() => chooseStyle(s)}>
+              <Icon size={14} /> {x.nowStyles[s]}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {view.kind === 'now' && nowStyle === 'video' ? (
+        <section className="now-video" aria-label={x.now}>
+          {current ? (
+            <>
+              <div className="nv-frame">
+                {current.videoId ? <VideoSlot className="nv-video" /> : <Cover track={current} className="nv-video" />}
+              </div>
+              <div className="nv-info">
+                <b>{player.resolving ? x.finding : current.title}</b>
+                <em>{current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />}</em>
+              </div>
+              <LiveLyrics player={player} className="ll-video" />
+            </>
+          ) : (
+            <p className="hint">{x.loadingStart}</p>
+          )}
+        </section>
+      ) : view.kind === 'now' && nowStyle === 'image' ? (
+        <section className="now-image" aria-label={x.now}>
+          {!bg && (
+            <button className="pill-btn primary ni-pick" onClick={() => bgRef.current?.click()}>
+              <ImagePlus size={16} /> {x.bgPick}
+            </button>
+          )}
+          <LiveLyrics player={player} className="ll-image" />
+          {current && (
+            <div className="ni-card">
+              {current.videoId ? <VideoSlot className="ni-video" /> : <Cover track={current} className="ni-video" />}
+              <span className="ni-text">
+                <b>{player.resolving ? x.finding : current.title}</b>
+                <em>{current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />}</em>
+              </span>
+            </div>
+          )}
+        </section>
+      ) : view.kind === 'now' ? (
+        <>
+        <LiveLyrics player={player} className="ll-cards" />
         <section className="stage" aria-label={x.now}>
           {current ? (
             <div className="carousel">
@@ -271,6 +336,7 @@ export function PlayerView({ player }: { player: Player }) {
             <p className="hint">{x.loadingStart}</p>
           )}
         </section>
+        </>
       ) : (
         <main className="music-main" ref={mainRef}>
           {view.kind === 'home' && <HomePage player={player} library={library} open={open} />}

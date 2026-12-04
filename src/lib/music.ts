@@ -338,18 +338,24 @@ export function spotifyImport(link: string): Promise<SpotifyList> {
  * don't: ` - From "Some Movie"`, `[From "..."]`, `(feat. X)`, ` - Remastered 2011`, ` - Live`.
  * Only the first two artists are used.
  */
-export function searchText(title: string, artist: string, titleFirst = false) {
+/** A song title without Spotify's notes: ` - From "..."`, `(feat. X)`, ` - Remastered 2011`… */
+export function plainTitle(title: string) {
   const t = title
     .replace(/\s*[([]\s*(?:from|feat\.?|ft\.?|with)\s[^)\]]*[)\]]/gi, '')
     .replace(/\s+-\s+(?:from\s.*|.*\bremaster(?:ed)?\b.*|.*\bversion\b.*|live\b.*|radio edit.*|single edit.*|mono|stereo)$/i, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
+  return t || title;
+}
+
+export function searchText(title: string, artist: string, titleFirst = false) {
+  const t = plainTitle(title);
   const a = artist
     .split(/,\s*/)
     .slice(0, 2)
     .join(' ')
     .trim();
-  return (titleFirst ? `${t || title} ${a}` : `${a} ${t || title}`).trim();
+  return (titleFirst ? `${t} ${a}` : `${a} ${t}`).trim();
 }
 
 /** Imported songs carry only a name; the YouTube video is looked up when the song is about to play. */

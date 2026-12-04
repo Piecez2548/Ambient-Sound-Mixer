@@ -3176,6 +3176,202 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
     overflow-y: auto;
   }
 }
+/* ---------- Now Playing styles: cards / music video / my picture ---------- */
+.now-styles {
+  position: absolute;
+  top: 54px;
+  right: 28px;
+  z-index: 9;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(14, 15, 20, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+}
+.now-styles button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.now-styles button:hover {
+  color: #fff;
+}
+.now-styles button.active {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0a0b10;
+  font-weight: 600;
+}
+
+/* The area between the nav and the player bar (beside Your Library when it's open). */
+.now-video,
+.now-image,
+.live-lyrics.ll-cards {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  z-index: 2;
+  transition: left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.player-view.panel-open .now-video,
+.player-view.panel-open .now-image,
+.player-view.panel-open .live-lyrics.ll-cards {
+  left: 364px;
+}
+
+/* Music video: as large as fits, the song and lyrics below it. */
+.now-video {
+  top: 104px;
+  bottom: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.nv-frame {
+  width: min(100%, calc((100vh - 470px) * 16 / 9));
+  min-width: 356px;
+  aspect-ratio: 16 / 9;
+  flex: none;
+}
+.nv-video {
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  object-fit: cover;
+}
+.nv-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.nv-info b {
+  font-size: 20px;
+}
+.nv-info em {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* My picture: the picture fills the view, lyrics large in the middle, the video in a card. */
+.now-image {
+  top: 104px;
+  bottom: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.ni-pick {
+  position: absolute;
+  top: 0;
+}
+.ni-card {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  max-width: calc(100% - 20px);
+}
+.ni-video {
+  width: 356px; /* YouTube's player needs at least 200px each way */
+  height: 200px;
+  flex: none;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  object-fit: cover;
+}
+.ni-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+}
+.ni-text b {
+  font-size: 18px;
+}
+.ni-text em {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* ---------- Lyrics that follow the song ---------- */
+.live-lyrics {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  pointer-events: none;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.75);
+}
+.live-lyrics p {
+  margin: 0;
+  max-width: 900px;
+  line-height: 1.3;
+}
+.ll-prev,
+.ll-next {
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.45);
+}
+.ll-cur {
+  font-size: 30px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -0.01em;
+  animation: ll-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ll-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ll-cur {
+    animation: none;
+  }
+}
+/* Cards: above the coverflow. */
+.live-lyrics.ll-cards {
+  bottom: 372px;
+}
+/* Music video: under the video, a little smaller. */
+.ll-video .ll-cur {
+  font-size: 24px;
+}
+/* My picture: the lyrics are the show. */
+.ll-image .ll-cur {
+  font-size: 42px;
+}
+.ll-image .ll-prev,
+.ll-image .ll-next {
+  font-size: 20px;
+}
+
 /* Short mode names for phones. */
 .mode-switch .short {
   display: none;
@@ -3308,6 +3504,40 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   }
   .np-overlay {
     bottom: 200px;
+  }
+  .now-styles {
+    top: 48px;
+    right: 50%;
+    transform: translateX(50%);
+  }
+  .now-video,
+  .now-image,
+  .player-view.panel-open .now-video,
+  .player-view.panel-open .now-image {
+    top: 90px;
+    bottom: 236px;
+    left: 8px;
+    right: 8px;
+  }
+  .live-lyrics.ll-cards,
+  .player-view.panel-open .live-lyrics.ll-cards {
+    left: 8px;
+    right: 8px;
+    bottom: 470px;
+  }
+  .nv-frame {
+    min-width: 0;
+    width: 100%;
+  }
+  .ni-video {
+    width: 200px;
+    height: 200px;
+  }
+  .ll-cur {
+    font-size: 22px;
+  }
+  .ll-image .ll-cur {
+    font-size: 28px;
   }
   .song-row .grip,
   .song-row .like {
