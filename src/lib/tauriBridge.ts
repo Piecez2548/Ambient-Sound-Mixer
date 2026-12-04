@@ -5,6 +5,22 @@ export async function installTauriBridge(): Promise<void> {
   if (!('__TAURI_INTERNALS__' in window)) return;
   const [{ invoke }, { listen }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event')]);
 
+  // First run after moving from the Electron app: bring over its saved sounds, volumes and
+  // presets before the UI reads localStorage. Keys already set here are left alone.
+  try {
+    const old = await invoke<Record<string, string> | null>('take_electron_storage');
+    if (old) {
+      for (const [k, v] of Object.entries(old)) {
+        if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
+      }
+      // They were using the mixer (the Electron app had no player): open there, not in the player.
+      if (!('asm:mode' in old) && localStorage.getItem('asm:mode') === null) localStorage.setItem('asm:mode', 'mixer');
+      await invoke('finish_electron_migration');
+    }
+  } catch {
+    /* nothing to bring over */
+  }
+
   const on = <T,>(event: string, cb: (payload: T) => void) => {
     const un = listen<T>(event, (e) => cb(e.payload));
     return () => void un.then((f) => f());

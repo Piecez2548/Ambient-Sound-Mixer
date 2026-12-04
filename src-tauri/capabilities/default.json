@@ -4,5 +4,19 @@
   "description": "Permissions for the main window",
   "windows": ["main"],
   "remote": { "urls": ["http://localhost:47821/*", "http://localhost:5173/*", "http://tauri.localhost/*"] },
-  "permissions": ["core:default", "opener:allow-open-url"]
+  "permissions": [
+    "core:default",
+    "opener:allow-open-url",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "allow-set-playing",
+    "allow-set-language",
+    "allow-get-update",
+    "allow-install-update",
+    "allow-take-electron-storage",
+    "allow-finish-electron-migration"
+  ]
 }

@@ -1,6 +1,6 @@
 # Ambient Sound Mixer
 
-Mix ambient sounds pulled from YouTube (rain, thunder, cafe, waves, forest…), set a volume for each sound plus a master volume, and set a sleep timer (it fades out over the last 30 seconds). Runs on the web and as a Windows app.
+Mix ambient sounds pulled from YouTube (rain, thunder, cafe, waves, forest…), set a volume for each sound plus a master volume, and set a sleep timer (it fades out over the last 30 seconds). Runs on the web and as a Windows app, alongside a native music player.
 
 - **Web:** https://ambient-sound-mixer-lake.vercel.app (Vercel auto-deploys from `main`)
 - **Windows:** download the installer from [Releases](https://github.com/Piecez2548/Ambient-Sound-Mixer/releases/latest). The app updates itself when a new release is published.
@@ -14,9 +14,9 @@ npm install
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Web at http://localhost:5173 |
-| `npm run electron:dev` | Electron + hot reload |
-| `npm run electron` | Build, then open Electron (production mode) |
-| `npm run dist` | Package a Windows installer into `release/` |
+| `npm run tauri:dev` | Windows app (Tauri) with hot reload |
+| `npm run tauri:build` | Build the Windows app and its installer |
+| `npm run release` | Build, then collect the release files into `release/` |
 
 You don't need an API key locally: the app calls the search API on the production deployment.
 
@@ -33,20 +33,28 @@ You don't need an API key locally: the app calls the search API on the productio
 - **Max volume** (gauge button next to the master volume): a ceiling on how loud the app can get, 20–100%. The final volume is sound × master × limit, so with the limit at 60 full sliders play at 60% of YouTube's maximum. Saved per device and not synced, since headphones and speakers need different ceilings.
 - **Version number**: shown at the bottom of the Sync window (`Windows app v0.7.1` / `web v0.7.1`), as a tooltip on the app name in the title bar, and as a greyed-out line in the tray menu. It's read from `package.json` at build time (`__APP_VERSION__` in `vite.config.ts`), so it can't drift from the release.
 - **Now playing**: each sound row shows the channel and video it's playing; click it to open the video on YouTube.
-- **Installable (PWA)**: `public/manifest.webmanifest` + `public/sw.js` (network-first app-shell cache; never caches `/api/`). On a phone: browser menu → *Add to Home screen* / *Install app*. The service worker isn't registered in Electron or the dev server.
+- **Installable (PWA)**: `public/manifest.webmanifest` + `public/sw.js` (network-first app-shell cache; never caches `/api/`). On a phone: browser menu → *Add to Home screen* / *Install app*. The service worker isn't registered in the Windows app or the dev server.
 - **`api/search.ts`** is a Vercel Function that holds the YouTube Data API key (`YOUTUBE_API_KEY` in the Vercel project's Environment Variables, as a Secret. Vercel won't store `VITE_`-prefixed names as secrets). Each answered query is remembered for 30 days in Redis (the same Upstash store cloud sync uses; key `asm:search:v1:<duration>:<max>:<query>`), so every visitor shares one result, it survives deploys (Vercel's CDN cache is wiped by each one, so that only adds 7 days on top), and it still works after the day's quota (10,000 units/day, 100 per search) is used up. If Redis is down or not configured the function just asks YouTube. Responses carry `X-Search-Cache: redis | miss`. Requests from websites other than this app are refused.
 - If a video won't play (the owner blocks embedding, error 101/150), the app skips to the next search result automatically.
 - **Click a sound's icon** in the left panel to choose a different video, or search for a new one.
 - **Create your own**: add sounds from the library, search YouTube and add any video as a sound, or save the current mix as your own template.
 - Each browser also caches results in localStorage (7 days; 30 days for card images).
 
-### Windows app (Electron)
+### Windows app (Tauri)
 
-- Loads the app through a local server at `http://127.0.0.1:47821` instead of `file://`, because YouTube embeds won't play without a Referer.
-- The first time you close the window it asks: **Keep playing in tray** (sounds continue from the tray icon) or **Quit**. The answer is remembered (`closeAction` in `settings.json` in the app's userData folder). Change it from the tray menu's *Keep playing when the window is closed* checkbox. The tray menu also has Play/Pause, **Start with Windows** (starts hidden in the tray), and Quit.
+The Windows app is a [Tauri 2](https://tauri.app) shell (`src-tauri/`) around the same React UI, rendered by the system's WebView2 instead of a bundled Chromium. The installer is about 2.5 MB (the Electron one was about 120 MB).
+
+- Serves the built UI from `http://localhost:47821` (`tauri-plugin-localhost`) instead of a custom scheme, because YouTube embeds won't play without a real http origin and Referer. Tauri treats that as remote content, so the commands the UI may call are listed in `src-tauri/build.rs` and allowed in `src-tauri/capabilities/default.json`.
+- The window is frameless: the UI's title bar has its own minimise, maximise and close buttons and is the drag area.
+- The first time you close the window it asks: **Keep playing in tray** or **Quit**. The answer is remembered (`closeAction` in `settings.json` in `%APPDATA%\local.ambient-sound-mixer`). Change it from the tray menu's *Keep playing when the window is closed* checkbox. The tray menu also has Play/Pause, **Start with Windows** (starts hidden in the tray), and Quit.
 - **Ctrl+Alt+P** toggles play/pause from anywhere, even while the window is hidden. If another app already uses that shortcut, it's skipped silently.
-- Checks GitHub Releases on startup and every 6 hours (the app can sit in the tray for days), and downloads new versions in the background (`electron-updater`). When one is ready, an **Update ready** button appears in the title bar and a *Restart to update* item at the top of the tray menu; clicking either restarts the app silently into the new version. Without a click it installs when the app quits. Test the UI without a real release with `npx electron . --simulate-update=9.9.9` (dev only; nothing gets installed).
+- Updates (`tauri-plugin-updater`): checks `latest.json` on the latest GitHub release at startup and every 6 hours, downloads in the background, verifies it against the minisign public key in `tauri.conf.json`, then shows an **Update ready** button in the title bar and a *Restart to update* tray item. The private key lives outside the repo (`TAURI_SIGNING_PRIVATE_KEY`).
+- **Moving from the Electron app (v0.7.x)**: the Electron app's updater reads `latest.yml`, which v0.8.0+ releases also publish, pointing at the Tauri installer. The installer's pre-install hook (`src-tauri/windows/hooks.nsh`) closes and silently uninstalls the Electron app (keeping its data folder) and carries over *Start with Windows*. On first run the app copies the Electron app's localStorage (read from its LevelDB, `src-tauri/src/migrate.rs`) and `settings.json`, so mixes, volumes, templates and sync settings come along, and it opens in the mixer.
 - The installer isn't code-signed, so Windows SmartScreen shows "Windows protected your PC" the first time: click **More info → Run anyway**.
+
+### Music player (native)
+
+`player/` is a separate, native music player written in Rust (Slint + rodio, about 40 MB of RAM). It has its own installer and releases (`player-v*` tags) and updates itself from them. See `player/installer/build.ps1`.
 
 ## Checking the built-in videos
 
@@ -56,9 +64,11 @@ The **Check built-in videos** GitHub workflow runs it every Monday at 02:00 UTC,
 
 ## Releasing a new version
 
-1. Bump `version` in `package.json`.
-2. Run `npm run dist`.
-3. Create a GitHub release tagged `v<version>` and upload the `.exe`, `.exe.blockmap` and `latest.yml` files from `release/`. Installed apps pick it up on their next launch.
+1. Bump `version` in `package.json` (the Tauri app reads it from there).
+2. Set `TAURI_SIGNING_PRIVATE_KEY` to the updater key (file path or contents) and run `npm run release`.
+3. Create a GitHub release tagged `v<version>`, marked Latest, with the three files from `release/`: the installer, `latest.json` and `latest.yml`. Installed apps pick it up within 6 hours.
+
+Music player releases are separate (`player-v<version>`, never marked Latest), so they don't get in the way of the app's updater.
 
 ## Cloud sync storage
 

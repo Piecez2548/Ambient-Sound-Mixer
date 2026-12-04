@@ -1,4 +1,5 @@
-import { AudioLines, Cloud, CloudAlert, CloudCheck, Download, RefreshCw } from 'lucide-react';
+import { AudioLines, Cloud, CloudAlert, CloudCheck, Copy, Download, Minus, RefreshCw, Square, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { LANGS, useI18n } from '../i18n';
 import type { UpdateState } from '../state/useUpdate';
 import type { Sync } from '../state/useSync';
@@ -6,6 +7,35 @@ import { APP_VERSION } from '../lib/version';
 import { syncErrorKey } from './SyncModal';
 
 const isElectron = Boolean((window as any).ambient?.isElectron);
+const isTauri = '__TAURI_INTERNALS__' in window;
+
+// The Tauri window is frameless (one bar, like the Electron app had), so it draws its own
+// minimise / maximise / close buttons. Closing goes through the app's close-to-tray logic.
+function WindowControls() {
+  const [maxed, setMaxed] = useState(false);
+  const win = () => import('@tauri-apps/api/window').then((m) => m.getCurrentWindow());
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    void win().then(async (w) => {
+      setMaxed(await w.isMaximized());
+      stop = await w.onResized(async () => setMaxed(await w.isMaximized()));
+    });
+    return () => stop?.();
+  }, []);
+  return (
+    <div className="win-controls">
+      <button aria-label="Minimize" onClick={() => void win().then((w) => w.minimize())}>
+        <Minus size={15} />
+      </button>
+      <button aria-label={maxed ? 'Restore' : 'Maximize'} onClick={() => void win().then((w) => w.toggleMaximize())}>
+        {maxed ? <Copy size={12} /> : <Square size={12} />}
+      </button>
+      <button className="close" aria-label="Close" onClick={() => void win().then((w) => w.close())}>
+        <X size={16} />
+      </button>
+    </div>
+  );
+}
 
 interface Props {
   playing: boolean;
@@ -27,8 +57,8 @@ export function TitleBar({ playing, count, extra, sync, onOpenSync, update, mode
     sync.status === 'error' && errKey ? t(errKey) : sync.status === 'syncing' ? t('sync.syncing') : t('sync.title');
 
   return (
-    <div className={`titlebar ${isElectron ? 'is-electron' : ''}`}>
-      <div className="brand" title={t('about.title', { v: APP_VERSION })}>
+    <div className={`titlebar ${isElectron ? 'is-electron' : ''} ${isTauri ? 'is-tauri' : ''}`} data-tauri-drag-region>
+      <div className="brand" title={t('about.title', { v: APP_VERSION })} data-tauri-drag-region>
         <span className="brand-mark">
           <AudioLines size={15} />
         </span>
@@ -42,7 +72,7 @@ export function TitleBar({ playing, count, extra, sync, onOpenSync, update, mode
           {lang === 'th' ? 'เสียงบรรยากาศ' : 'Ambient mixer'}
         </button>
       </div>
-      <div className="titlebar-status">
+      <div className="titlebar-status" data-tauri-drag-region>
         {update.version && (
           <button className="update-btn" onClick={update.install} title={t('update.title', { v: update.version })}>
             <Download size={13} /> <span>{t('update.button')}</span>
@@ -64,6 +94,7 @@ export function TitleBar({ playing, count, extra, sync, onOpenSync, update, mode
             </button>
           ))}
         </div>
+        {isTauri && <WindowControls />}
       </div>
     </div>
   );

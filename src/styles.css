@@ -87,6 +87,36 @@ a {
 .titlebar.is-electron {
   padding-right: 150px;
 }
+/* Tauri: frameless window, our own caption buttons flush with the right edge. */
+.titlebar.is-tauri {
+  padding-right: 0;
+}
+.win-controls {
+  display: flex;
+  align-self: stretch;
+  margin-left: 6px;
+}
+.win-controls button {
+  width: 46px;
+  border: 0;
+  background: transparent;
+  color: #c4c6d4;
+  display: grid;
+  place-items: center;
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+.win-controls button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.win-controls button.close:hover {
+  background: #e81123;
+  color: #fff;
+}
+.titlebar.is-tauri .titlebar-status {
+  align-self: stretch;
+}
 .brand {
   display: flex;
   align-items: center;

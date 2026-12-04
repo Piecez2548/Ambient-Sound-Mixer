@@ -1,6 +1,8 @@
 // Tauri shell: tray, global Play/Pause shortcut, close-to-tray, autostart and updates.
 // The UI is the same React app; it talks to this file through the commands below
 // (see src/lib/tauriBridge.ts, which exposes them as `window.ambient`).
+mod migrate;
+
 use std::{fs, path::PathBuf, sync::Mutex, time::Duration};
 
 use serde_json::{json, Value};
@@ -22,6 +24,8 @@ const UPDATE_CHECK: Duration = Duration::from_secs(6 * 3600);
 
 #[derive(Default)]
 struct Inner {
+    /// localStorage left behind by the Electron app, until the UI has taken it.
+    electron_storage: Option<std::collections::BTreeMap<String, String>>,
     playing: bool,
     quitting: bool,
     asking: bool,
@@ -118,6 +122,9 @@ fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> 
         .inner_size(1280.0, 800.0)
         .min_inner_size(900.0, 600.0)
         .visible(!hidden)
+        // One bar like the Electron app: the UI's title bar has its own window buttons.
+        .decorations(false)
+        .shadow(true)
         .background_color(tauri::window::Color(10, 11, 16, 255))
         // Keep playing while hidden/minimised, and let the alarm start audio without a click.
         .additional_browser_args(
@@ -296,6 +303,57 @@ async fn tokio_sleep(d: Duration) {
     tauri::async_runtime::spawn_blocking(move || std::thread::sleep(d)).await.ok();
 }
 
+// ---------- moving over from the Electron app ----------
+fn marker(app: &AppHandle, name: &str) -> PathBuf {
+    app.path().app_config_dir().unwrap_or_default().join(name)
+}
+
+fn migrate_from_electron(app: &AppHandle) {
+    // The installer found "start with Windows" on for the Electron app.
+    let auto = marker(app, "autostart.migrate");
+    if auto.exists() {
+        let _ = app.autolaunch().enable();
+        let _ = fs::remove_file(auto);
+    }
+    let done = marker(app, "migrated-from-electron");
+    if done.exists() {
+        return;
+    }
+    let Some(dir) = migrate::electron_data_dir().filter(|d| d.exists()) else {
+        let _ = fs::create_dir_all(done.parent().unwrap_or(&done));
+        let _ = fs::write(&done, "nothing to migrate");
+        return;
+    };
+    // Language and close-button choice, unless already chosen here.
+    let old = migrate::read_settings(&dir);
+    let mine = read_settings(app);
+    for key in ["lang", "closeAction"] {
+        if mine[key].is_null() && old[key].is_string() {
+            write_setting(app, key, old[key].clone());
+        }
+    }
+    // localStorage: handed to the UI, which confirms with `finish_electron_migration`.
+    if let Ok(map) = migrate::read_local_storage(&dir.join("Local Storage").join("leveldb")) {
+        if !map.is_empty() {
+            app.state::<Shared>().0.lock().unwrap().electron_storage = Some(map);
+            return;
+        }
+    }
+    let _ = fs::write(&done, "no localStorage");
+}
+
+#[tauri::command]
+fn take_electron_storage(state: State<Shared>) -> Option<std::collections::BTreeMap<String, String>> {
+    state.0.lock().unwrap().electron_storage.clone()
+}
+#[tauri::command]
+fn finish_electron_migration(app: AppHandle, state: State<Shared>) {
+    state.0.lock().unwrap().electron_storage = None;
+    let done = marker(&app, "migrated-from-electron");
+    let _ = fs::create_dir_all(done.parent().unwrap_or(&done));
+    let _ = fs::write(done, "ok");
+}
+
 // ---------- commands used by the UI ----------
 #[tauri::command]
 fn set_playing(app: AppHandle, state: State<Shared>, playing: bool) {
@@ -335,9 +393,17 @@ pub fn run() {
     }
 
     builder
-        .invoke_handler(tauri::generate_handler![set_playing, set_language, get_update, install_update])
+        .invoke_handler(tauri::generate_handler![
+            set_playing,
+            set_language,
+            get_update,
+            install_update,
+            take_electron_storage,
+            finish_electron_migration
+        ])
         .setup(move |app| {
             let handle = app.handle().clone();
+            migrate_from_electron(&handle);
             // Fails quietly if another app already owns the combination.
             let _ = app.global_shortcut().on_shortcut(SHORTCUT, |app, _shortcut, event| {
                 if event.state == ShortcutState::Pressed {

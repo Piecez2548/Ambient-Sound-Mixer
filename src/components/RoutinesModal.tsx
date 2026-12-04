@@ -4,6 +4,7 @@ import { templateTitle, useI18n } from '../i18n';
 import type { Mixer } from '../state/useMixer';
 import { nextAlarm, requestNotifications, type Routines } from '../state/useRoutines';
 import { Modal } from './Modal';
+import { IS_APP } from '../lib/version';
 
 export type RoutinesTab = 'focus' | 'alarm';
 
@@ -21,7 +22,7 @@ export function formatClock(ms: number) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-const isElectron = Boolean((window as any).ambient?.isElectron);
+const isElectron = IS_APP; // the Windows app (Tauri; Electron before 0.8)
 
 export function RoutinesModal({ mixer, routines, initialTab, onClose }: Props) {
   const { t } = useI18n();
