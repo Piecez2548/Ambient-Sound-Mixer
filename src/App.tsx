@@ -133,7 +133,7 @@ export default function App() {
   }, [active.length, setPlaying, t]);
 
   return (
-    <div className="app">
+    <div className={`app mode-${mode}`}>
       <TitleBar playing={playing} count={active.length} extra={focusLabel} sync={sync} onOpenSync={() => setSyncOpen(true)} update={update} mode={mode} onMode={setMode} />
       {mode === 'player' && <PlayerView player={player} />}
       <main className="layout" hidden={mode !== 'mixer'}>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   Heart, ImagePlus, Music, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, Volume2, FolderOpen, Trash2, ListPlus,
+  ListMusic, Maximize, SlidersHorizontal,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { audiusSearch, audiusTrending } from '../lib/audius';
@@ -15,6 +16,8 @@ const TEXT = {
     search: 'Search Audius (free, no ads)…', trending: 'Trending', files: 'Add local files', nowPlaying: 'Now playing',
     nothing: 'Nothing playing', name: 'Playlist name', noLists: 'No saved playlists yet.', bg: 'Background', bgAuto: 'Follow the song',
     bgPick: 'Choose image', failed: 'Could not reach Audius.', add: 'Add to queue', playAll: 'Play all',
+    repeatOne: 'Repeat one', repeatAll: 'Repeat all', repeatOff: 'Repeat off', loading: 'Loading trending songs…',
+    queueBtn: 'Queue', full: 'Full screen', settings: 'Background settings',
   },
   th: {
     title: 'เพลย์ลิสต์ / คิว', hint: 'ซ่อนเมื่อเมาส์ออกจากแถบ', queue: 'คิวปัจจุบัน', playlists: 'เพลย์ลิสต์', library: 'คลังเพลง',
@@ -22,6 +25,8 @@ const TEXT = {
     search: 'ค้นหาใน Audius (ฟรี ไร้โฆษณา)…', trending: 'มาแรง', files: 'เพิ่มไฟล์ในเครื่อง', nowPlaying: 'กำลังเล่น',
     nothing: 'ยังไม่มีเพลงที่เล่น', name: 'ชื่อเพลย์ลิสต์', noLists: 'ยังไม่มีเพลย์ลิสต์ที่บันทึก', bg: 'พื้นหลัง', bgAuto: 'ตามเพลง',
     bgPick: 'เลือกรูป', failed: 'เชื่อมต่อ Audius ไม่ได้', add: 'เพิ่มในคิว', playAll: 'เล่นทั้งหมด',
+    repeatOne: 'เล่นซ้ำเพลงเดียว', repeatAll: 'เล่นซ้ำทั้งหมด', repeatOff: 'ไม่เล่นซ้ำ', loading: 'กำลังโหลดเพลงมาแรง…',
+    queueBtn: 'คิว', full: 'เต็มจอ', settings: 'ตั้งค่าพื้นหลัง',
   },
 } as const;
 
@@ -33,12 +38,16 @@ const hue = (s: string) => {
   return h;
 };
 
+const gradient = (t: Track) => `linear-gradient(135deg, hsl(${hue(t.title)} 60% 40%), hsl(${hue(t.artist)} 60% 22%))`;
+
 function Cover({ track, className = '' }: { track: Track | undefined; className?: string }) {
+  // Some Audius content nodes are offline: fall back to a colour cover instead of a broken image.
+  const [broken, setBroken] = useState<string | null>(null);
   if (!track) return <div className={`cover ${className}`} />;
-  return track.cover ? (
-    <img className={`cover ${className}`} src={track.cover} alt="" decoding="async" draggable={false} />
+  return track.cover && broken !== track.cover ? (
+    <img className={`cover ${className}`} src={track.cover} alt="" decoding="async" draggable={false} onError={() => setBroken(track.cover)} />
   ) : (
-    <div className={`cover fallback ${className}`} style={{ background: `linear-gradient(135deg, hsl(${hue(track.title)} 60% 40%), hsl(${hue(track.artist)} 60% 22%))` }}>
+    <div className={`cover fallback ${className}`} style={{ background: gradient(track) }}>
       <Music size={22} />
     </div>
   );
@@ -85,6 +94,10 @@ export function PlayerView({ player }: { player: Player }) {
     }
   });
   const [results, setResults] = useState<Track[]>([]);
+  // The queue panel slides away when the pointer leaves it, and comes back from the left edge.
+  const [panel, setPanel] = useState(true);
+  const hideTimer = useRef<number | undefined>(undefined);
+  const [menu, setMenu] = useState(false);
   const [q, setQ] = useState('');
   const [err, setErr] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -106,6 +119,34 @@ export function PlayerView({ player }: { player: Player }) {
     if (tab === 'library' && results.length === 0 && !q) load(audiusTrending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
+
+  // First run: an empty player is just a black screen, so start with today's trending songs.
+  useEffect(() => {
+    if (queue.length) return;
+    let live = true;
+    audiusTrending()
+      .then((t) => live && t.length && player.addToQueue(t.slice(0, 20)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const showPanel = () => {
+    window.clearTimeout(hideTimer.current);
+    setPanel(true);
+  };
+  const hidePanelSoon = () => {
+    window.clearTimeout(hideTimer.current);
+    if (current) hideTimer.current = window.setTimeout(() => setPanel(false), 900);
+  };
+  useEffect(() => () => window.clearTimeout(hideTimer.current), []);
+
+  const fullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.();
+  };
 
   const addFiles = (e: ChangeEvent<HTMLInputElement>) => {
     const tracks: Track[] = Array.from(e.target.files ?? []).map((f) => ({
@@ -153,15 +194,25 @@ export function PlayerView({ player }: { player: Player }) {
   };
 
   // The slider shows the previous / current / next song, fading with distance.
-  const slots = [-2, -1, 0, 1, 2].map((o) => ({ o, track: queue[index + o] }));
+  const slots = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((o) => ({ o, track: queue[index + o] }));
   const bgImage = bg ?? current?.cover ?? null;
+  const total = player.duration || current?.duration || 0;
+  const pct = total ? Math.min(100, (player.time / total) * 100) : 0;
+  const liked = !!current && player.liked.includes(current.id);
 
   return (
-    <div className="player-view">
-      <div className="player-bg" style={bgImage ? { backgroundImage: `url("${bgImage}")` } : { background: current ? `linear-gradient(160deg, hsl(${hue(current.title)} 45% 22%), #0a0b10)` : undefined }} />
+    <div className={`player-view ${bg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''}`}>
+      {/* The colour layer underneath shows through if the picture fails to load. */}
+      <div
+        className="player-bg"
+        style={{
+          backgroundImage: [bgImage && `url("${bgImage}")`, current ? gradient(current) : null].filter(Boolean).join(', ') || undefined,
+        }}
+      />
       <div className="player-shade" />
 
-      <aside className="queue-panel">
+      <div className="panel-edge" onMouseEnter={showPanel} />
+      <aside className={`queue-panel ${panel ? '' : 'hidden'}`} onMouseEnter={showPanel} onMouseLeave={hidePanelSoon}>
         <header>
           <div>
             <h2>{x.title}</h2>
@@ -182,6 +233,10 @@ export function PlayerView({ player }: { player: Player }) {
         {tab === 'queue' && (
           <>
             <div className="queue-tools">
+              <button className="btn-small" onClick={player.cycleRepeat}>
+                {player.repeat === 'one' ? x.repeatOne : player.repeat === 'all' ? x.repeatAll : x.repeatOff}
+              </button>
+              <span className="grow" />
               <button className="btn-small" onClick={saveQueue} disabled={!queue.length}>
                 {x.save}
               </button>
@@ -255,42 +310,65 @@ export function PlayerView({ player }: { player: Player }) {
             {slots.map(({ o, track }) =>
               track ? (
                 <button
-                  key={`${track.id}:${o}`}
-                  className={`slide o${o}`}
-                  style={{ ['--o' as string]: o }}
+                  key={track.id}
+                  className={`slide ${o === 0 ? 'now' : 'side'}`}
+                  style={{ ['--o' as string]: o, ['--a' as string]: Math.abs(o), ['--s' as string]: Math.sign(o) }}
                   onClick={() => (o === 0 ? player.setPlaying((p) => !p) : player.setIndex(index + o))}
                   aria-label={track.title}
                 >
                   <Cover track={track} className="slide-art" />
-                  {o === 0 && (
+                  {o === 0 ? (
                     <span className="slide-info">
                       <small>{x.nowPlaying}</small>
                       <b>{track.title}</b>
                       <em>{track.artist}</em>
+                      <span className="slide-progress">
+                        <i style={{ width: `${pct}%` }} />
+                      </span>
                     </span>
+                  ) : (
+                    <span className="slide-caption">{track.title}</span>
                   )}
                 </button>
               ) : null,
             )}
           </div>
         ) : (
-          <p className="hint">{x.nothing}</p>
+          <p className="hint">{x.loading}</p>
         )}
       </section>
 
       <div className="bg-pick">
-        <button className="icon-btn round" title={x.bgPick} aria-label={x.bg} onClick={() => bgRef.current?.click()}>
-          <ImagePlus size={16} />
-        </button>
-        {bg && (
-          <button className="btn-small" onClick={resetBg}>
-            {x.bgAuto}
-          </button>
+        {menu && (
+          <div className="bg-menu">
+            <button className="btn-small" onClick={() => { setMenu(false); bgRef.current?.click(); }}>
+              <ImagePlus size={13} /> {x.bgPick}
+            </button>
+            <button className={`btn-small ${bg ? '' : 'on'}`} onClick={() => { setMenu(false); resetBg(); }}>
+              <Music size={13} /> {x.bgAuto}
+            </button>
+          </div>
         )}
+        <button className="icon-btn round" title={x.settings} aria-label={x.settings} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+          <SlidersHorizontal size={17} />
+        </button>
         <input ref={bgRef} type="file" accept="image/*" hidden onChange={pickBg} />
       </div>
 
       <footer className="player-bar">
+        <div className="seek-wrap">
+          <input
+            className="seek"
+            type="range"
+            min={0}
+            max={Math.max(total, 1)}
+            step={0.5}
+            value={Math.min(player.time, total)}
+            onChange={(e) => player.seek(Number(e.target.value))}
+            style={{ ['--p' as string]: `${pct}%` }}
+            aria-label="Seek"
+          />
+        </div>
         <div className="bar-now">
           <Cover track={current ?? undefined} className="thumb" />
           <span className="track-text">
@@ -299,39 +377,38 @@ export function PlayerView({ player }: { player: Player }) {
           </span>
         </div>
         <div className="bar-controls">
-          <button className={`icon-btn ${current && player.liked.includes(current.id) ? 'on' : ''}`} onClick={() => current && player.toggleLike(current.id)} aria-label="Like">
-            <Heart size={17} fill={current && player.liked.includes(current.id) ? 'currentColor' : 'none'} />
+          <button className={`icon-btn ${liked ? 'on' : ''}`} onClick={() => current && player.toggleLike(current.id)} aria-label="Like">
+            <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
           </button>
           <button className={`icon-btn ${player.repeat !== 'off' ? 'on' : ''}`} onClick={player.cycleRepeat} aria-label="Repeat">
-            {player.repeat === 'one' ? <Repeat1 size={17} /> : <Repeat size={17} />}
+            {player.repeat === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}
           </button>
           <button className="icon-btn" onClick={player.prev} aria-label="Previous">
-            <SkipBack size={18} />
+            <SkipBack size={19} />
           </button>
           <button className="play-btn" onClick={() => player.setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play'}>
             {playing ? <Pause size={22} /> : <Play size={22} />}
           </button>
           <button className="icon-btn" onClick={() => player.next()} aria-label="Next">
-            <SkipForward size={18} />
+            <SkipForward size={19} />
+          </button>
+          <button className={`icon-btn ${panel ? 'on' : ''}`} onClick={() => setPanel((p) => !p)} title={x.queueBtn} aria-label={x.queueBtn}>
+            <ListMusic size={18} />
+          </button>
+          <button className="icon-btn" onClick={player.shuffle} title={x.shuffle} aria-label={x.shuffle}>
+            <Shuffle size={17} />
           </button>
         </div>
         <div className="bar-right">
-          <Volume2 size={16} />
+          <Volume2 size={17} />
           <input type="range" min={0} max={100} value={player.volume} onChange={(e) => player.setVolume(Number(e.target.value))} aria-label="Volume" />
+          <button className="icon-btn" onClick={fullscreen} title={x.full} aria-label={x.full}>
+            <Maximize size={16} />
+          </button>
           <span className="time">
-            {fmt(player.time)} / {fmt(player.duration || current?.duration || 0)}
+            {fmt(player.time)} / {fmt(total)}
           </span>
         </div>
-        <input
-          className="seek"
-          type="range"
-          min={0}
-          max={Math.max(player.duration, 1)}
-          step={0.5}
-          value={Math.min(player.time, player.duration || 0)}
-          onChange={(e) => player.seek(Number(e.target.value))}
-          aria-label="Seek"
-        />
       </footer>
     </div>
   );
