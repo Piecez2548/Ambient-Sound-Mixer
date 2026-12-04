@@ -1,24 +1,84 @@
-// Native (no WebView) music player UI. Layout follows the reference: queue panel on the left,
-// a slider of songs in the middle, the player bar at the bottom, a blurred cover behind it all.
+// Native (no WebView) music player UI, laid out like the reference: full-bleed background,
+// a floating queue panel on the left that slides away when the pointer leaves it, a coverflow of
+// songs (current one large, neighbours fading out), and a floating pill-shaped player bar.
+// Icons are vector paths, so nothing depends on emoji or symbol fonts being installed.
 
 export struct TrackItem {
     title: string,
     artist: string,
     source: string,
     thumb: image,
+    tint: color,
     active: bool,
 }
 
 export struct Slide {
+    offset: int,
     art: image,
+    tint: color,
     title: string,
     artist: string,
-    valid: bool,
 }
 
 export struct ListItem {
     name: string,
     count: int,
+}
+
+// lucide-style 24x24 outline icons
+global Icons {
+    out property <string> heart: "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z";
+    out property <string> repeat: "M17 2l4 4-4 4 M3 11v-1a4 4 0 0 1 4-4h14 M7 22l-4-4 4-4 M21 13v1a4 4 0 0 1-4 4H3";
+    out property <string> back: "M19 20L9 12l10-8v16Z M5 19V5";
+    out property <string> forward: "M5 4l10 8-10 8V4Z M19 5v14";
+    out property <string> queue: "M21 15V6 M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z M12 12H3 M16 6H3 M12 18H3";
+    out property <string> shuffle: "M18 14l4 4-4 4 M18 2l4 4-4 4 M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22 M2 6h1.9c1.5 0 2.9.9 3.6 2.2 M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8";
+    out property <string> volume: "M11 5L6 9H2v6h4l5 4V5Z M16 9a5 5 0 0 1 0 6 M19.4 18.4a9 9 0 0 0 0-12.8";
+    out property <string> sliders: "M21 4h-7 M10 4H3 M21 12h-9 M8 12H3 M21 20h-5 M12 20H3 M14 2v4 M8 10v4 M16 18v4";
+    out property <string> image: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M21 15l-5-5L5 21 M9 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z";
+    out property <string> music: "M9 18V5l12-2v13 M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z";
+    out property <string> plus: "M12 5v14 M5 12h14";
+    out property <string> close: "M18 6L6 18 M6 6l12 12";
+    out property <string> search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z M21 21l-4.3-4.3";
+}
+
+component Icon inherits Path {
+    in property <string> d;
+    in property <color> tint: #ffffffb8;
+    in property <bool> filled: false;
+    width: 20px;
+    height: 20px;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: root.d;
+    stroke: root.tint;
+    stroke-width: 1.8px;
+    fill: root.filled ? root.tint : transparent;
+}
+
+component IconBtn inherits Rectangle {
+    in property <string> d;
+    in property <bool> on: false;
+    in property <bool> filled: false;
+    in property <length> size: 38px;
+    in property <length> icon: 19px;
+    callback clicked();
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: ta.has-hover ? #ffffff17 : transparent;
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.icon;
+        height: root.icon;
+        d: root.d;
+        filled: root.filled;
+        tint: root.on ? #c4b5fd : (ta.has-hover ? #ffffff : #ffffffb8);
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
 }
 
 component Chip inherits Rectangle {
@@ -27,34 +87,54 @@ component Chip inherits Rectangle {
     callback clicked();
     height: 28px;
     border-radius: 14px;
-    background: root.active ? #ffffff : transparent;
+    background: root.active ? #ffffffeb : (ta.has-hover ? #ffffff17 : #ffffff0a);
     border-width: root.active ? 0px : 1px;
-    border-color: #ffffff22;
-    Text {
+    border-color: #ffffff1f;
+    width: lbl.preferred-width + 26px;
+    lbl := Text {
         text: root.label;
-        color: root.active ? #0a0b10 : #a8adc0;
+        color: root.active ? #0a0b10 : #ffffffb3;
         font-size: 12px;
+        font-weight: root.active ? 600 : 400;
         horizontal-alignment: center;
         vertical-alignment: center;
-        x: 12px;
-        width: parent.width - 24px;
+        width: parent.width;
+        height: parent.height;
     }
     ta := TouchArea { clicked => { root.clicked(); } }
-    width: lbl.preferred-width + 24px;
-    lbl := Text { visible: false; text: root.label; font-size: 12px; }
 }
 
-component SmallBtn inherits Rectangle {
+component TextBtn inherits Rectangle {
     in property <string> label;
     in property <bool> enabled: true;
     callback clicked();
     height: 26px;
     border-radius: 8px;
-    background: ta.has-hover ? #ffffff1c : #ffffff10;
+    background: ta.has-hover && root.enabled ? #ffffff12 : transparent;
     opacity: root.enabled ? 1 : 0.4;
-    width: t.preferred-width + 20px;
-    t := Text { text: root.label; color: #eceef4; font-size: 12px; x: 10px; vertical-alignment: center; height: parent.height; }
+    width: t.preferred-width + 16px;
+    t := Text { text: root.label; color: ta.has-hover ? #ffffff : #ffffff9e; font-size: 12px; x: 8px; vertical-alignment: center; height: parent.height; }
     ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+component Thumb inherits Rectangle {
+    in property <image> source;
+    in property <color> tint;
+    in property <length> size: 40px;
+    width: root.size;
+    height: root.size;
+    border-radius: 8px;
+    clip: true;
+    background: @linear-gradient(135deg, root.tint 0%, root.tint.darker(0.6) 100%);
+    if root.source.width == 0: Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: parent.width * 0.42;
+        height: parent.width * 0.42;
+        d: Icons.music;
+        tint: #ffffffcc;
+    }
+    Image { width: parent.width; height: parent.height; source: root.source; image-fit: cover; }
 }
 
 component Row inherits Rectangle {
@@ -62,104 +142,131 @@ component Row inherits Rectangle {
     in property <bool> addable: false;
     callback play();
     callback add();
-    height: 54px;
+    height: 56px;
     border-radius: 12px;
-    background: root.item.active ? #8b5cf62e : #00000073;
+    background: root.item.active ? #8b5cf62e : (ta.has-hover ? #ffffff12 : #00000080);
     border-width: 1px;
-    border-color: root.item.active ? #8b5cf6 : #ffffff12;
+    border-color: root.item.active ? #a78bfa8c : #ffffff0f;
     ta := TouchArea { clicked => { root.play(); } }
-    Image {
-        x: 7px;
-        y: 7px;
-        width: 40px;
-        height: 40px;
-        source: root.item.thumb;
-        image-fit: cover;
-    }
-    Rectangle {
-        x: 7px;
-        y: 7px;
-        width: 40px;
-        height: 40px;
-        border-radius: 8px;
-        background: #1c2030;
-        visible: root.item.thumb.width == 0;
-    }
+    Thumb { x: 9px; y: 8px; source: root.item.thumb; tint: root.item.tint; }
     Text {
-        x: 56px;
-        y: 10px;
-        width: parent.width - 56px - (root.addable ? 40px : 10px);
+        x: 60px;
+        y: 11px;
+        width: parent.width - 60px - (root.addable ? 42px : 12px);
         text: root.item.title;
-        color: #eceef4;
+        color: #ffffff;
         font-size: 13px;
-        font-weight: 700;
+        font-weight: 600;
         overflow: elide;
     }
     Text {
-        x: 56px;
+        x: 60px;
         y: 30px;
-        width: parent.width - 56px - (root.addable ? 40px : 10px);
+        width: parent.width - 60px - (root.addable ? 42px : 12px);
         text: root.item.artist + " · " + root.item.source;
-        color: #8a8fa3;
+        color: #ffffff8c;
         font-size: 11px;
         overflow: elide;
     }
-    if root.addable: Rectangle {
-        x: parent.width - 36px;
-        y: 11px;
-        width: 30px;
-        height: 30px;
-        border-radius: 15px;
-        background: add-ta.has-hover ? #ffffff22 : transparent;
-        Text { text: "+"; color: #eceef4; font-size: 18px; horizontal-alignment: center; vertical-alignment: center; }
-        add-ta := TouchArea { clicked => { root.add(); } }
+    if root.addable: IconBtn {
+        x: parent.width - 38px;
+        y: 12px;
+        size: 32px;
+        icon: 16px;
+        d: Icons.plus;
+        clicked => { root.add(); }
     }
 }
 
+// One card of the coverflow. The current song is wide (cover + text); the others are covers that
+// shrink, narrow (reads as turned away) and fade with distance.
 component SlideCard inherits Rectangle {
     in property <Slide> slide;
-    in property <bool> main: false;
+    in property <float> progress;
+    in property <bool> th;
     callback clicked();
-    visible: root.slide.valid;
-    background: #0b0c12;
-    border-radius: 16px;
+    property <int> a: abs(root.slide.offset);
+    property <bool> main: root.slide.offset == 0;
+    property <length> h: root.main ? 170px : 170px - root.a * 14px;
+    height: root.h;
+    width: root.main ? 380px : root.h * (1 - root.a * 0.12);
+    border-radius: 14px;
     clip: true;
+    background: #0b0c12;
+    border-width: root.main ? 1px : 0px;
+    border-color: #ffffff24;
+    opacity: root.main ? 1 : max(0.15, 0.9 - root.a * 0.2);
+    drop-shadow-blur: 30px;
+    drop-shadow-color: #00000080;
+    drop-shadow-offset-y: 14px;
     ta := TouchArea { clicked => { root.clicked(); } }
-    Image {
-        x: 0px;
-        y: 0px;
-        width: root.main ? root.height : root.width;
-        height: root.height;
+    Thumb {
+        size: root.main ? root.height : max(root.width, root.height);
         source: root.slide.art;
-        image-fit: cover;
+        tint: root.slide.tint;
+        border-radius: 0px;
+        x: root.main ? 0px : (root.width - self.width) / 2;
     }
-    if root.main: VerticalLayout {
-        x: root.height + 16px;
-        width: root.width - root.height - 32px;
-        y: 0px;
-        height: root.height;
-        alignment: center;
-        spacing: 6px;
-        Text { text: "NOW PLAYING"; color: #8a8fa3; font-size: 10px; }
-        Text { text: root.slide.title; color: #ffffff; font-size: 18px; font-weight: 800; wrap: word-wrap; max-height: 72px; overflow: elide; }
-        Text { text: root.slide.artist; color: #a8adc0; font-size: 12px; overflow: elide; }
+    if !root.main: Rectangle {
+        y: parent.height - 34px;
+        height: 34px;
+        background: @linear-gradient(180deg, #00000000 0%, #000000b0 100%);
+        Text {
+            x: 8px;
+            width: parent.width - 16px;
+            y: 14px;
+            text: root.slide.title;
+            color: #ffffffcc;
+            font-size: 10px;
+            overflow: elide;
+        }
+    }
+    if !root.main: Rectangle { background: ta.has-hover ? transparent : #00000040; }
+    if root.main: Rectangle {
+        x: root.height + 18px;
+        width: root.width - root.height - 34px;
+        Text { x: 0px; y: 18px; width: parent.width; text: root.th ? "กำลังเล่น" : "Now playing"; color: #ffffff99; font-size: 10.5px; }
+        Text {
+            x: 0px;
+            y: 38px;
+            width: parent.width;
+            text: root.slide.title;
+            color: #ffffff;
+            font-size: 18px;
+            font-weight: 700;
+            wrap: word-wrap;
+            height: 50px;
+            overflow: elide;
+        }
+        Text { x: 0px; y: 92px; width: parent.width; text: root.slide.artist; color: #ffffff99; font-size: 12px; overflow: elide; }
+        Rectangle {
+            x: 0px;
+            y: parent.height - 24px;
+            width: 60px;
+            height: 3px;
+            border-radius: 2px;
+            background: #ffffff26;
+            Rectangle { x: 0px; width: parent.width * clamp(root.progress, 0, 1); background: #ffffff; border-radius: 2px; }
+        }
     }
 }
 
 component Bar inherits Rectangle {
     in property <float> value;
+    in property <length> thickness: 3px;
     callback changed(float);
-    height: 18px;
+    height: 16px;
     Rectangle {
-        y: (parent.height - 4px) / 2;
-        height: 4px;
-        border-radius: 2px;
-        background: #ffffff26;
+        y: (parent.height - root.thickness) / 2;
+        height: root.thickness;
+        border-radius: root.thickness / 2;
+        background: #ffffff2e;
         Rectangle {
+            x: 0px;
             width: parent.width * clamp(root.value, 0, 1);
             height: parent.height;
-            border-radius: 2px;
-            background: #a78bfa;
+            border-radius: parent.border-radius;
+            background: #ffffffd9;
         }
     }
     Rectangle {
@@ -181,60 +288,44 @@ component Bar inherits Rectangle {
     }
 }
 
-component CtrlBtn inherits Rectangle {
-    in property <string> label;
-    in property <bool> on: false;
-    in property <length> size: 36px;
-    callback clicked();
-    width: root.size;
-    height: root.size;
-    border-radius: root.size / 2;
-    background: ta.has-hover ? #ffffff1a : transparent;
-    Text {
-        text: root.label;
-        color: root.on ? #a78bfa : #eceef4;
-        font-size: 15px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    ta := TouchArea { clicked => { root.clicked(); } }
-}
-
 export component AppWindow inherits Window {
     title: "Ambient Sound Mixer — Music";
     icon: @image-url("../icon.png");
-    preferred-width: 1180px;
-    preferred-height: 700px;
-    min-width: 860px;
-    min-height: 560px;
+    preferred-width: 1280px;
+    preferred-height: 760px;
+    min-width: 900px;
+    min-height: 600px;
     background: #08090d;
     default-font-size: 13px;
 
     in property <[TrackItem]> queue;
     in property <[TrackItem]> results;
     in property <[ListItem]> playlists;
+    in property <[Slide]> slides;
     in-out property <int> tab: 0;
     in property <image> bg;
     in property <bool> has-bg;
-    in property <Slide> s-m2;
-    in property <Slide> s-m1;
-    in property <Slide> s-c;
-    in property <Slide> s-p1;
-    in property <Slide> s-p2;
+    in property <bool> custom-bg;
+    in property <color> bg-tint: #1a1c28;
+    in property <bool> has-current;
     in property <bool> playing;
     in property <string> now-title;
     in property <string> now-artist;
+    in property <image> now-thumb;
+    in property <color> now-tint: #1a1c28;
     in property <string> time-text;
     in property <float> progress;
     in property <float> volume;
+    in property <int> repeat-mode; // 0 off, 1 all, 2 one
     in property <string> repeat-text;
     in property <bool> liked;
     in property <string> note;
-    in property <string> empty-hint;
     in property <bool> th;
     in property <string> update-text;
-    callback install-update();
+    in-out property <bool> panel-open: true;
+    in-out property <bool> menu-open: false;
 
+    callback install-update();
     callback play-index(int);
     callback play-result(int);
     callback add-result(int);
@@ -258,7 +349,10 @@ export component AppWindow inherits Window {
     callback open-mixer();
     callback jump(int);
 
-    // Blurred background: a tiny image scaled up by the smooth filter looks like a heavy blur.
+    // ---- background ----
+    // No picture: a colour wash from the song. Cover: a tiny image scaled up (reads as a heavy blur).
+    // The user's own picture: shown sharp, like a wallpaper.
+    Rectangle { background: @linear-gradient(160deg, root.bg-tint.darker(0.35) 0%, #0a0b10 100%); }
     Image {
         width: root.width;
         height: root.height;
@@ -266,8 +360,23 @@ export component AppWindow inherits Window {
         image-fit: cover;
         visible: root.has-bg;
     }
-    Rectangle {
-        background: root.has-bg ? #080910b0 : transparent;
+    Rectangle { background: root.custom-bg ? @linear-gradient(180deg, #00000000 45%, #00000080 100%) : @linear-gradient(180deg, #0000004d 0%, #000000a6 100%); }
+
+    // Pointer over the empty background (not the panel, cards or bar): tuck the queue panel away.
+    stage-ta := TouchArea {
+        clicked => { root.menu-open = false; }
+    }
+    Timer {
+        interval: 900ms;
+        running: stage-ta.has-hover && root.panel-open && root.has-current;
+        triggered => { root.panel-open = false; }
+    }
+    // ...and bring it back from the left edge.
+    edge-ta := TouchArea { x: 0px; y: 46px; width: 16px; height: root.height - 46px; }
+    Timer {
+        interval: 120ms;
+        running: edge-ta.has-hover && !root.panel-open;
+        triggered => { root.panel-open = true; }
     }
 
     // ---- top bar ----
@@ -275,10 +384,12 @@ export component AppWindow inherits Window {
         y: 0px;
         height: 46px;
         width: root.width;
-        Text { x: 18px; text: "♪  Ambient Sound Mixer"; color: #eceef4; font-size: 14px; font-weight: 700; vertical-alignment: center; height: parent.height; }
+        background: @linear-gradient(180deg, #00000073 0%, #00000000 100%);
+        Icon { x: 18px; y: 13px; d: Icons.music; tint: #c4b5fd; width: 18px; height: 18px; }
+        Text { x: 44px; text: "Ambient Sound Mixer"; color: #ffffff; font-size: 14px; font-weight: 700; vertical-alignment: center; height: parent.height; }
         HorizontalLayout {
             x: root.width - self.preferred-width - 16px;
-            y: 10px;
+            y: 9px;
             height: 28px;
             spacing: 8px;
             if root.update-text != "": Chip { label: root.update-text; active: true; clicked => { root.install-update(); } }
@@ -287,32 +398,67 @@ export component AppWindow inherits Window {
         }
     }
 
+    // ---- coverflow ----
+    property <length> panel-w: 320px;
+    property <length> left-edge: root.panel-open ? 28px + root.panel-w + 16px : 0px;
+    property <length> flow-cx: root.left-edge + (root.width - root.left-edge) / 2;
+    property <length> flow-cy: root.height - 150px - 100px;
+    for s in root.slides: SlideCard {
+        slide: s;
+        progress: root.progress;
+        th: root.th;
+        // the first neighbour peeks out from behind the big card, the rest tuck in behind it
+        property <length> dx: s.offset == 0 ? 0px : (s.offset > 0 ? 1 : -1) * (190px + 52px + (abs(s.offset) - 1) * 78px);
+        x: root.flow-cx + self.dx - self.width / 2;
+        y: root.flow-cy - self.height / 2;
+        animate x { duration: 300ms; easing: ease-out; }
+        clicked => {
+            if (s.offset == 0) { root.toggle-play(); } else { root.jump(s.offset); }
+        }
+    }
+    if !root.has-current: Text {
+        x: root.flow-cx - 200px;
+        y: root.flow-cy - 10px;
+        width: 400px;
+        horizontal-alignment: center;
+        text: root.th ? "กำลังโหลดเพลงมาแรง…" : "Loading trending songs…";
+        color: #ffffff99;
+    }
+
     // ---- queue panel ----
     Rectangle {
-        x: 14px;
-        y: 52px;
-        width: 310px;
-        height: root.height - 52px - 108px;
-        border-radius: 18px;
-        background: #0a0b10c8;
+        x: root.panel-open ? 28px : -root.panel-w - 40px;
+        animate x { duration: 320ms; easing: ease-out; }
+        y: 62px;
+        width: root.panel-w;
+        height: root.height - 62px - 24px;
+        border-radius: 20px;
+        background: #0e0f14b3;
         border-width: 1px;
-        border-color: #ffffff14;
+        border-color: #ffffff1a;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #00000066;
         clip: true;
+        TouchArea { } // swallow clicks on the panel background
 
-        Text { x: 16px; y: 14px; text: root.th ? "เพลย์ลิสต์ / คิว" : "Playlists / Queue"; color: #ffffff; font-size: 15px; font-weight: 800; }
+        Text { x: 18px; y: 16px; text: root.th ? "เพลย์ลิสต์ / คิว" : "Playlists / Queue"; color: #ffffff; font-size: 15px; font-weight: 700; }
+        Text { x: 18px; y: 38px; text: root.th ? "ซ่อนเมื่อเมาส์ออกจากแถบ" : "Hides when the pointer leaves"; color: #ffffff80; font-size: 10.5px; }
         Rectangle {
-            x: parent.width - 16px - self.width;
-            y: 12px;
-            width: sh.preferred-width + 20px;
-            height: 26px;
-            border-radius: 8px;
-            background: sh-ta.has-hover ? #ffffff1c : #ffffff10;
-            sh := Text { text: root.th ? "สุ่ม" : "Shuffle"; color: #eceef4; font-size: 12px; x: 10px; vertical-alignment: center; height: parent.height; }
+            x: parent.width - 14px - self.width;
+            y: 14px;
+            width: shl.preferred-width + 40px;
+            height: 30px;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: #ffffff1f;
+            background: sh-ta.has-hover ? #ffffff17 : transparent;
+            Icon { x: 9px; y: 8px; width: 14px; height: 14px; d: Icons.shuffle; }
+            shl := Text { x: 28px; text: root.th ? "สุ่ม" : "Shuffle"; color: #ffffffd9; font-size: 12px; vertical-alignment: center; height: parent.height; }
             sh-ta := TouchArea { clicked => { root.shuffle(); } }
         }
         HorizontalLayout {
-            x: 14px;
-            y: 46px;
+            x: 16px;
+            y: 62px;
             height: 28px;
             spacing: 6px;
             alignment: start;
@@ -323,26 +469,25 @@ export component AppWindow inherits Window {
 
         // tab 0: queue
         if root.tab == 0: Rectangle {
-            y: 84px;
-            height: parent.height - 84px;
+            y: 98px;
+            height: parent.height - 98px;
+            TextBtn { x: 12px; y: 0px; label: root.repeat-text; clicked => { root.cycle-repeat(); } }
             HorizontalLayout {
-                x: 14px;
+                x: parent.width - self.preferred-width - 12px;
                 y: 0px;
                 height: 26px;
-                spacing: 6px;
-                alignment: start;
-                SmallBtn { label: root.repeat-text; clicked => { root.cycle-repeat(); } }
-                SmallBtn { label: root.th ? "บันทึกคิว" : "Save queue"; enabled: root.queue.length > 0; clicked => { root.save-queue(); } }
-                SmallBtn { label: root.th ? "ล้าง" : "Clear"; enabled: root.queue.length > 0; clicked => { root.clear-queue(); } }
+                spacing: 2px;
+                TextBtn { label: root.th ? "บันทึกคิว" : "Save queue"; enabled: root.queue.length > 0; clicked => { root.save-queue(); } }
+                TextBtn { label: root.th ? "ล้าง" : "Clear"; enabled: root.queue.length > 0; clicked => { root.clear-queue(); } }
             }
             Flickable {
                 y: 34px;
-                x: 10px;
-                width: parent.width - 20px;
+                x: 12px;
+                width: parent.width - 24px;
                 height: parent.height - 40px;
-                content-height: max(self.height, root.queue.length * 60px);
+                content-height: max(self.height, root.queue.length * 64px);
                 for item[i] in root.queue: Row {
-                    y: i * 60px;
+                    y: i * 64px;
                     width: parent.width;
                     item: item;
                     play => { root.play-index(i); }
@@ -352,7 +497,7 @@ export component AppWindow inherits Window {
                     width: parent.width;
                     wrap: word-wrap;
                     text: root.th ? "คิวว่าง เพิ่มเพลงจากคลังเพลงได้เลย" : "The queue is empty. Add songs from the Library.";
-                    color: #8a8fa3;
+                    color: #ffffff80;
                     font-size: 12px;
                 }
             }
@@ -360,90 +505,82 @@ export component AppWindow inherits Window {
 
         // tab 1: playlists
         if root.tab == 1: Flickable {
-            y: 84px;
-            x: 10px;
-            width: parent.width - 20px;
-            height: parent.height - 90px;
-            content-height: max(self.height, root.playlists.length * 60px);
+            y: 98px;
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height - 104px;
+            content-height: max(self.height, root.playlists.length * 64px);
             for p[i] in root.playlists: Rectangle {
-                y: i * 60px;
-                height: 54px;
+                y: i * 64px;
+                height: 56px;
                 width: parent.width;
                 border-radius: 12px;
-                background: #00000073;
+                background: pl-ta.has-hover ? #ffffff12 : #00000080;
                 border-width: 1px;
-                border-color: #ffffff12;
-                TouchArea { width: parent.width - 44px; clicked => { root.load-playlist(i); } }
-                Text { x: 14px; y: 10px; text: p.name; color: #eceef4; font-size: 13px; font-weight: 700; width: parent.width - 70px; overflow: elide; }
-                Text { x: 14px; y: 30px; text: p.count + (root.th ? " เพลง · แตะเพื่อเล่น" : " songs · tap to play"); color: #8a8fa3; font-size: 11px; }
-                Rectangle {
-                    x: parent.width - 38px;
-                    y: 12px;
-                    width: 30px;
-                    height: 30px;
-                    border-radius: 15px;
-                    background: del.has-hover ? #ffffff22 : transparent;
-                    Text { text: "✕"; color: #a8adc0; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
-                    del := TouchArea { clicked => { root.delete-playlist(i); } }
-                }
+                border-color: #ffffff0f;
+                pl-ta := TouchArea { width: parent.width - 44px; clicked => { root.load-playlist(i); } }
+                Text { x: 14px; y: 11px; text: p.name; color: #ffffff; font-size: 13px; font-weight: 600; width: parent.width - 70px; overflow: elide; }
+                Text { x: 14px; y: 30px; text: p.count + (root.th ? " เพลง · แตะเพื่อเล่น" : " songs · tap to play"); color: #ffffff8c; font-size: 11px; }
+                IconBtn { x: parent.width - 40px; y: 12px; size: 32px; icon: 15px; d: Icons.close; clicked => { root.delete-playlist(i); } }
             }
             if root.playlists.length == 0: Text {
                 width: parent.width;
                 wrap: word-wrap;
                 text: root.th ? "ยังไม่มีเพลย์ลิสต์ที่บันทึก" : "No saved playlists yet.";
-                color: #8a8fa3;
+                color: #ffffff80;
                 font-size: 12px;
             }
         }
 
         // tab 2: library (Audius + local files)
         if root.tab == 2: Rectangle {
-            y: 84px;
-            height: parent.height - 84px;
+            y: 98px;
+            height: parent.height - 98px;
             Rectangle {
-                x: 14px;
-                width: parent.width - 28px;
-                height: 32px;
+                x: 16px;
+                width: parent.width - 32px;
+                height: 34px;
                 border-radius: 10px;
                 background: #00000073;
                 border-width: 1px;
-                border-color: #ffffff14;
+                border-color: #ffffff1a;
+                Icon { x: 10px; y: 10px; width: 14px; height: 14px; d: Icons.search; tint: #ffffff80; }
                 q := TextInput {
-                    x: 10px;
-                    width: parent.width - 20px;
+                    x: 32px;
+                    width: parent.width - 42px;
                     height: parent.height;
                     vertical-alignment: center;
-                    color: #eceef4;
+                    color: #ffffff;
                     font-size: 13px;
                     single-line: true;
                     accepted => { root.search(self.text); }
                 }
                 if q.text == "": Text {
-                    x: 10px;
+                    x: 32px;
                     height: parent.height;
                     vertical-alignment: center;
                     text: root.th ? "ค้นหาใน Audius (ฟรี ไร้โฆษณา)…" : "Search Audius (free, no ads)…";
-                    color: #8a8fa3;
+                    color: #ffffff66;
                     font-size: 12px;
                 }
             }
             HorizontalLayout {
-                x: 14px;
-                y: 40px;
+                x: 12px;
+                y: 42px;
                 height: 26px;
-                spacing: 6px;
+                spacing: 2px;
                 alignment: start;
-                SmallBtn { label: root.th ? "เพิ่มไฟล์ในเครื่อง" : "Add local files"; clicked => { root.pick-files(); } }
-                SmallBtn { label: root.th ? "มาแรง" : "Trending"; clicked => { root.trending(); } }
+                TextBtn { label: root.th ? "+ เพิ่มไฟล์ในเครื่อง" : "+ Add local files"; clicked => { root.pick-files(); } }
+                TextBtn { label: root.th ? "มาแรง" : "Trending"; clicked => { root.trending(); } }
             }
             Flickable {
-                y: 74px;
-                x: 10px;
-                width: parent.width - 20px;
-                height: parent.height - 80px;
-                content-height: max(self.height, root.results.length * 60px);
+                y: 76px;
+                x: 12px;
+                width: parent.width - 24px;
+                height: parent.height - 82px;
+                content-height: max(self.height, root.results.length * 64px);
                 for item[i] in root.results: Row {
-                    y: i * 60px;
+                    y: i * 64px;
                     width: parent.width;
                     item: item;
                     addable: true;
@@ -454,150 +591,155 @@ export component AppWindow inherits Window {
                     width: parent.width;
                     wrap: word-wrap;
                     text: root.note;
-                    color: #8a8fa3;
+                    color: #ffffff80;
                     font-size: 12px;
                 }
             }
         }
     }
 
-    // ---- centre: songs slider ----
+    // ---- bottom bar: a floating pill ----
+    property <length> bar-w: min(1240px, root.width - root.left-edge - 20px);
     Rectangle {
-        x: 338px;
-        y: 52px;
-        width: root.width - 338px - 14px;
-        height: root.height - 52px - 108px;
-        if root.s-c.valid: Rectangle {
-            SlideCard { slide: root.s-m2; x: parent.width / 2 - 190px - 400px; y: parent.height / 2 - 55px; width: 200px; height: 110px; opacity: 0.25; clicked => { root.jump(-2); } }
-            SlideCard { slide: root.s-p2; x: parent.width / 2 - 10px + 200px; y: parent.height / 2 - 55px; width: 200px; height: 110px; opacity: 0.25; clicked => { root.jump(2); } }
-            SlideCard { slide: root.s-m1; x: parent.width / 2 - 190px - 230px; y: parent.height / 2 - 68px; width: 260px; height: 136px; opacity: 0.55; clicked => { root.jump(-1); } }
-            SlideCard { slide: root.s-p1; x: parent.width / 2 - 70px + 230px; y: parent.height / 2 - 68px; width: 260px; height: 136px; opacity: 0.55; clicked => { root.jump(1); } }
-            SlideCard {
-                slide: root.s-c;
-                main: true;
-                x: parent.width / 2 - 190px;
-                y: parent.height / 2 - 85px;
-                width: 380px;
-                height: 170px;
-                clicked => { root.toggle-play(); }
-            }
-        }
-        if !root.s-c.valid: Text {
-            text: root.th ? "ยังไม่มีเพลงที่เล่น" : "Nothing playing";
-            color: #8a8fa3;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-        // background picker
-        Rectangle {
-            x: parent.width - 52px;
-            y: parent.height - 48px;
-            width: 40px;
-            height: 40px;
-            border-radius: 20px;
-            background: #0a0b10b8;
-            border-width: 1px;
-            border-color: #ffffff24;
-            Text { text: "🖼"; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; color: #eceef4; }
-            TouchArea { clicked => { root.pick-bg(); } }
-        }
-        if root.has-bg: Rectangle {
-            x: parent.width - 52px - 8px - self.width;
-            y: parent.height - 42px;
-            width: rb.preferred-width + 20px;
-            height: 28px;
-            border-radius: 8px;
-            background: #0a0b10b8;
-            rb := Text { text: root.th ? "ตามเพลง" : "Follow the song"; color: #eceef4; font-size: 12px; x: 10px; vertical-alignment: center; height: parent.height; }
-            TouchArea { clicked => { root.reset-bg(); } }
-        }
-    }
-
-    // ---- bottom bar ----
-    Rectangle {
-        x: 14px;
-        y: root.height - 96px;
-        width: root.width - 28px;
-        height: 84px;
-        border-radius: 42px;
-        background: #0a0b10c8;
+        x: root.left-edge + (root.width - root.left-edge - root.bar-w) / 2;
+        animate x { duration: 320ms; easing: ease-out; }
+        y: root.height - 20px - self.height;
+        width: root.bar-w;
+        height: 88px;
+        border-radius: 44px;
+        background: #0e0f14b8;
         border-width: 1px;
-        border-color: #ffffff14;
-        clip: true;
+        border-color: #ffffff1a;
+        drop-shadow-blur: 40px;
+        drop-shadow-color: #00000066;
+        TouchArea { } // swallow clicks on the bar background
 
         Bar {
-            x: 30px;
-            y: 6px;
-            width: parent.width - 60px;
+            x: 60px;
+            y: 4px;
+            width: parent.width - 120px;
             value: root.progress;
             changed(v) => { root.seek(v); }
         }
+        Thumb { x: 26px; y: 24px; size: 46px; source: root.now-thumb; tint: root.now-tint; }
         Text {
-            x: 26px;
-            y: 30px;
-            width: parent.width * 0.3;
+            x: 84px;
+            y: 29px;
+            width: parent.width / 2 - 84px - 200px;
             text: root.now-title;
-            color: #eceef4;
+            color: #ffffff;
             font-size: 13px;
-            font-weight: 700;
+            font-weight: 600;
             overflow: elide;
         }
         Text {
-            x: 26px;
-            y: 50px;
-            width: parent.width * 0.3;
+            x: 84px;
+            y: 49px;
+            width: parent.width / 2 - 84px - 200px;
             text: root.now-artist;
-            color: #8a8fa3;
+            color: #ffffff8c;
             font-size: 11px;
             overflow: elide;
         }
-        HorizontalLayout {
-            x: (parent.width - self.preferred-width) / 2;
-            y: 24px;
-            height: 48px;
-            spacing: 8px;
-            alignment: center;
-            CtrlBtn { label: root.liked ? "♥" : "♡"; on: root.liked; y: 6px; clicked => { root.toggle-like(); } }
-            CtrlBtn { label: "⏮"; y: 6px; clicked => { root.prev(); } }
+        // controls, absolutely placed: heart, repeat, back, PLAY, forward, queue, shuffle
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 20px;
+            width: 324px;
+            height: 54px;
+            IconBtn { x: 0px; y: 8px; d: Icons.heart; on: root.liked; filled: root.liked; clicked => { root.toggle-like(); } }
+            IconBtn { x: 42px; y: 8px; d: Icons.repeat; on: root.repeat-mode != 0; clicked => { root.cycle-repeat(); } }
+            if root.repeat-mode == 2: Text { x: 70px; y: 12px; text: "1"; color: #c4b5fd; font-size: 9px; font-weight: 700; }
+            IconBtn { x: 84px; y: 8px; d: Icons.back; clicked => { root.prev(); } }
             Rectangle {
-                width: 48px;
-                height: 48px;
-                border-radius: 24px;
-                background: pp.has-hover ? #ffffff30 : #ffffff1c;
-                border-width: 1px;
-                border-color: #ffffff30;
-                // play / pause glyph drawn as shapes (no font dependency)
-                if !root.playing: Path {
-                    x: 18px;
-                    y: 15px;
-                    width: 16px;
-                    height: 18px;
-                    commands: "M 0 0 L 16 9 L 0 18 Z";
-                    fill: #ffffff;
+                x: 126px;
+                width: 72px;
+                Rectangle {
+                    x: 9px;
+                    y: 0px;
+                    width: 54px;
+                    height: 54px;
+                    border-radius: 27px;
+                    background: pp.has-hover ? #ffffff2e : #ffffff1a;
+                    border-width: 1px;
+                    border-color: #ffffff40;
+                    if !root.playing: Path {
+                        x: 21px;
+                        y: 18px;
+                        width: 15px;
+                        height: 18px;
+                        commands: "M 0 0 L 15 9 L 0 18 Z";
+                        fill: #ffffff;
+                    }
+                    if root.playing: Rectangle { x: 19px; y: 18px; width: 5px; height: 18px; background: #ffffff; border-radius: 1.5px; }
+                    if root.playing: Rectangle { x: 30px; y: 18px; width: 5px; height: 18px; background: #ffffff; border-radius: 1.5px; }
+                    pp := TouchArea { clicked => { root.toggle-play(); } }
                 }
-                if root.playing: Rectangle { x: 16px; y: 15px; width: 6px; height: 18px; background: #ffffff; border-radius: 1px; }
-                if root.playing: Rectangle { x: 27px; y: 15px; width: 6px; height: 18px; background: #ffffff; border-radius: 1px; }
-                pp := TouchArea { clicked => { root.toggle-play(); } }
             }
-            CtrlBtn { label: "⏭"; y: 6px; clicked => { root.next(); } }
+            IconBtn { x: 202px; y: 8px; d: Icons.forward; clicked => { root.next(); } }
+            IconBtn { x: 244px; y: 8px; d: Icons.queue; on: root.panel-open; clicked => { root.panel-open = !root.panel-open; } }
+            IconBtn { x: 286px; y: 8px; d: Icons.shuffle; clicked => { root.shuffle(); } }
         }
-        Text {
-            x: parent.width - 330px;
-            y: 33px;
-            width: 110px;
-            text: root.time-text;
-            color: #8a8fa3;
-            font-size: 12px;
-            horizontal-alignment: right;
-        }
-        Text { x: parent.width - 212px; y: 33px; text: "🔊"; color: #8a8fa3; font-size: 13px; }
+        Icon { x: parent.width - 286px; y: 36px; width: 18px; height: 18px; d: Icons.volume; }
         Bar {
-            x: parent.width - 186px;
-            y: 33px;
-            width: 150px;
+            x: parent.width - 260px;
+            y: 37px;
+            width: 100px;
             value: root.volume;
             changed(v) => { root.set-volume(v); }
         }
+        Text {
+            x: parent.width - 150px;
+            y: 37px;
+            width: 120px;
+            text: root.time-text;
+            color: #ffffffb3;
+            font-size: 12px;
+            horizontal-alignment: right;
+        }
+    }
+
+    // ---- background settings (round button, bottom right) ----
+    Rectangle {
+        x: root.width - 28px - 54px;
+        y: root.height - 20px - 88px - 20px - 54px;
+        width: 54px;
+        height: 54px;
+        border-radius: 27px;
+        background: set-ta.has-hover ? #1e2028d9 : #0e0f14b3;
+        border-width: 1px;
+        border-color: #ffffff2e;
+        Icon { x: 17px; y: 17px; d: Icons.sliders; tint: #ffffffd9; }
+        set-ta := TouchArea { clicked => { root.menu-open = !root.menu-open; } }
+    }
+    if root.menu-open: Rectangle {
+        x: root.width - 28px - self.width;
+        y: root.height - 20px - 88px - 20px - 54px - 10px - self.height;
+        width: 190px;
+        height: 84px;
+        border-radius: 14px;
+        background: #0e0f14eb;
+        border-width: 1px;
+        border-color: #ffffff1f;
+        TouchArea { }
+        for item[i] in [
+            { label: root.th ? "เลือกรูปพื้นหลัง" : "Choose a picture", d: Icons.image, on: root.custom-bg },
+            { label: root.th ? "ตามปกเพลง" : "Follow the song", d: Icons.music, on: !root.custom-bg },
+        ]: Rectangle {
+            x: 6px;
+            y: 6px + i * 36px;
+            width: parent.width - 12px;
+            height: 36px;
+            border-radius: 9px;
+            background: mi.has-hover ? #ffffff14 : transparent;
+            Icon { x: 10px; y: 10px; width: 16px; height: 16px; d: item.d; tint: item.on ? #c4b5fd : #ffffffb8; }
+            Text { x: 36px; text: item.label; color: item.on ? #c4b5fd : #ffffffd9; font-size: 12px; vertical-alignment: center; height: parent.height; }
+            mi := TouchArea {
+                clicked => {
+                    root.menu-open = false;
+                    if (i == 0) { root.pick-bg(); } else { root.reset-bg(); }
+                }
+            }
+        }
     }
 }
-

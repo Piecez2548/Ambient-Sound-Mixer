@@ -52,6 +52,43 @@ fn post(f: impl FnOnce(&mut App) + Send + 'static) {
     let _ = slint::invoke_from_event_loop(move || with_app(f));
 }
 
+const SLIDE_SPAN: i64 = 4;
+
+/// A stable colour per song, for covers that are missing or still loading.
+fn tint(s: &str) -> slint::Color {
+    let h = s.chars().fold(0u32, |h, c| (h.wrapping_mul(31).wrapping_add(c as u32)) % 360) as f32;
+    // HSL(h, 55%, 38%) -> RGB
+    let (sat, l) = (0.55f32, 0.38f32);
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * sat;
+    let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+    let (r, g, b) = match (h / 60.0) as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = l - c / 2.0;
+    let u = |v: f32| ((v + m) * 255.0).round() as u8;
+    slint::Color::from_rgb_u8(u(r), u(g), u(b))
+}
+
+/// Spotify-style backdrop from a cover: crop to 16:9, blur heavily, keep it small. The software
+/// renderer scales images without smoothing, so the blur must already be in the pixels.
+fn backdrop(art: &SharedPixelBuffer<Rgba8Pixel>) -> SharedPixelBuffer<Rgba8Pixel> {
+    use image::{imageops, RgbaImage};
+    let (w, h) = (art.width(), art.height());
+    let src = RgbaImage::from_raw(w, h, art.as_bytes().to_vec()).unwrap_or_else(|| RgbaImage::new(1, 1));
+    let ch = (w * 9 / 16).max(1);
+    let crop = imageops::crop_imm(&src, 0, (h.saturating_sub(ch)) / 2, w, ch).to_image();
+    let small = imageops::resize(&crop, 80, 45, imageops::FilterType::Triangle);
+    let small = imageops::blur(&small, 3.0);
+    let big = imageops::resize(&small, 320, 180, imageops::FilterType::Triangle);
+    let big = imageops::blur(&big, 6.0);
+    SharedPixelBuffer::clone_from_slice(big.as_raw(), big.width(), big.height())
+}
+
 struct App {
     ui: slint::Weak<AppWindow>,
     engine: Engine,
@@ -68,6 +105,8 @@ struct App {
     q_model: Rc<VecModel<TrackItem>>,
     r_model: Rc<VecModel<TrackItem>>,
     p_model: Rc<VecModel<ListItem>>,
+    s_model: Rc<VecModel<Slide>>,
+    backdrop: Option<(String, SharedPixelBuffer<Rgba8Pixel>)>,
     covers: HashMap<String, Cover>,
     pending: HashSet<String>,
     custom_bg: Option<SharedPixelBuffer<Rgba8Pixel>>,
@@ -121,23 +160,25 @@ impl App {
 
     fn row(&self, t: &Track, active: bool) -> TrackItem {
         let thumb = t.cover.as_ref().and_then(|u| self.covers.get(u)).map(|c| &c.thumb);
-        TrackItem { title: t.title.as_str().into(), artist: t.artist.as_str().into(), source: t.source.as_str().into(), thumb: img(thumb), active }
+        TrackItem { title: t.title.as_str().into(), artist: t.artist.as_str().into(), source: t.source.as_str().into(), thumb: img(thumb), tint: tint(&t.title), active }
     }
 
-    fn slide(&self, offset: i64) -> Slide {
-        let i = self.st.index as i64 + offset;
-        match usize::try_from(i).ok().and_then(|i| self.st.queue.get(i)) {
-            Some(t) => {
+    /// The coverflow: up to four songs either side of the current one, farthest first so the
+    /// window draws nearer cards (and the current one last) on top.
+    fn slides(&self) -> Vec<Slide> {
+        let order = (0..=SLIDE_SPAN).rev().flat_map(|a| if a == 0 { vec![0] } else { vec![-a, a] });
+        order
+            .filter_map(|o| {
+                let t = usize::try_from(self.st.index as i64 + o).ok().and_then(|i| self.st.queue.get(i))?;
                 let art = t.cover.as_ref().and_then(|u| self.covers.get(u)).map(|c| &c.art);
-                Slide { art: img(art), title: t.title.as_str().into(), artist: t.artist.as_str().into(), valid: true }
-            }
-            None => Slide { art: Image::default(), title: "".into(), artist: "".into(), valid: false },
-        }
+                Some(Slide { offset: o as i32, art: img(art), tint: tint(&t.title), title: t.title.as_str().into(), artist: t.artist.as_str().into() })
+            })
+            .collect()
     }
 
     /// Push everything the window shows. Cheap: lists hold at most a few dozen rows.
     fn refresh(&mut self) {
-        let urls: Vec<Option<String>> = (-2i64..=2)
+        let urls: Vec<Option<String>> = (-SLIDE_SPAN..=SLIDE_SPAN)
             .filter_map(|o| usize::try_from(self.st.index as i64 + o).ok().and_then(|i| self.st.queue.get(i)))
             .map(|t| t.cover.clone())
             .chain(self.st.queue.iter().map(|t| t.cover.clone()))
@@ -156,13 +197,15 @@ impl App {
         self.p_model.set_vec(p);
 
         let Some(ui) = self.ui() else { return };
-        ui.set_s_m2(self.slide(-2));
-        ui.set_s_m1(self.slide(-1));
-        ui.set_s_c(self.slide(0));
-        ui.set_s_p1(self.slide(1));
-        ui.set_s_p2(self.slide(2));
+        self.s_model.set_vec(self.slides());
         ui.set_playing(self.playing);
         let cur = self.current();
+        ui.set_has_current(cur.is_some());
+        let t = cur.map(|t| tint(&t.title)).unwrap_or(slint::Color::from_rgb_u8(26, 28, 40));
+        ui.set_now_tint(t);
+        ui.set_bg_tint(t);
+        ui.set_now_thumb(img(cur.and_then(|t| t.cover.as_ref()).and_then(|u| self.covers.get(u)).map(|c| &c.thumb)));
+        ui.set_repeat_mode(self.st.repeat as i32);
         ui.set_now_title(cur.map(|t| t.title.as_str()).unwrap_or("").into());
         ui.set_now_artist(cur.map(|t| t.artist.as_str()).unwrap_or("").into());
         ui.set_liked(cur.map(|t| self.st.liked.contains(&t.id)).unwrap_or(false));
@@ -178,18 +221,23 @@ impl App {
         .into());
         ui.set_note(self.note.as_str().into());
 
-        // Backdrop: the user's picture, else the current cover (tiny image, scaled up = blur).
-        match (&self.custom_bg, cur.and_then(|t| t.cover.as_ref()).and_then(|u| self.covers.get(u))) {
-            (Some(b), _) => {
-                ui.set_bg(Image::from_rgba8(b.clone()));
-                ui.set_has_bg(true);
-            }
-            (None, Some(c)) => {
-                ui.set_bg(Image::from_rgba8(c.bg.clone()));
-                ui.set_has_bg(true);
-            }
-            _ => ui.set_has_bg(false),
+        // Backdrop: the user's picture (sharp), else the current cover blurred, else a colour wash.
+        // Only the current song's blurred backdrop is kept (320x180, ~230 KB).
+        let cover_url = cur.and_then(|t| t.cover.clone()).filter(|u| self.covers.contains_key(u));
+        if let Some(url) = cover_url.as_ref().filter(|u| self.backdrop.as_ref().map(|(k, _)| k) != Some(*u)) {
+            let b = backdrop(&self.covers[url].art);
+            self.backdrop = Some((url.clone(), b));
         }
+        if let Some(b) = &self.custom_bg {
+            ui.set_bg(Image::from_rgba8(b.clone()));
+            ui.set_has_bg(true);
+        } else if let (Some(url), Some((k, b))) = (&cover_url, &self.backdrop) {
+            ui.set_has_bg(url == k);
+            ui.set_bg(Image::from_rgba8(b.clone()));
+        } else {
+            ui.set_has_bg(false);
+        }
+        ui.set_custom_bg(self.custom_bg.is_some());
         if let Some(item) = &self.play_item {
             item.set_text(match (self.playing, self.th) {
                 (true, true) => "หยุดชั่วคราว",
@@ -199,7 +247,7 @@ impl App {
             });
         }
         if let Some(tray) = &self.tray {
-            let _ = tray.set_tooltip(Some(match cur {
+            let _ = tray.set_tooltip(Some(match self.current() {
                 Some(t) if self.playing => format!("{} — {}", t.title, t.artist),
                 _ => "Ambient Sound Mixer".to_string(),
             }));
@@ -584,6 +632,8 @@ fn main() {
     let q_model = Rc::new(VecModel::<TrackItem>::default());
     let r_model = Rc::new(VecModel::<TrackItem>::default());
     let p_model = Rc::new(VecModel::<ListItem>::default());
+    let s_model = Rc::new(VecModel::<Slide>::default());
+    ui.set_slides(ModelRc::from(s_model.clone()));
     ui.set_queue(ModelRc::from(q_model.clone()));
     ui.set_results(ModelRc::from(r_model.clone()));
     ui.set_playlists(ModelRc::from(p_model.clone()));
@@ -639,6 +689,8 @@ fn main() {
         q_model,
         r_model,
         p_model,
+        s_model,
+        backdrop: None,
         covers: HashMap::new(),
         pending: HashSet::new(),
         custom_bg: None,
@@ -778,6 +830,21 @@ fn main() {
     with_app(|a| {
         a.set_bg_path(bg_path);
         a.refresh();
+        // First run: start with today's trending songs instead of an empty screen.
+        if a.st.queue.is_empty() {
+            std::thread::spawn(|| {
+                if let Ok(list) = net::trending() {
+                    post(move |a| {
+                        if a.st.queue.is_empty() {
+                            a.st.queue = list.into_iter().take(20).collect();
+                            a.st.index = 0;
+                            a.save();
+                            a.refresh();
+                        }
+                    });
+                }
+            });
+        }
     });
     if !std::env::args().any(|a| a == "--hidden") {
         ui.show().expect("show");
