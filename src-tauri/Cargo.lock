@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "ambient-sound-mixer"
-version = "0.9.17"
+version = "0.9.18"
 dependencies = [
  "rusty-leveldb",
  "serde",
