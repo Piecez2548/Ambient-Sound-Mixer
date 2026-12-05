@@ -35,6 +35,7 @@ const EN = {
   keys: [
     ['Space', 'Play / pause'], ['Ctrl + →', 'Next song'], ['Ctrl + ←', 'Previous song'], ['→ / ←', 'Forward / back 5 seconds'],
     ['↑ / ↓', 'Volume up / down'], ['L', 'Like the song'], ['R', 'Repeat mode'], ['/', 'Search'], ['?', 'This list'],
+    ['Ctrl + Alt + P / → / ←', 'From any app (Windows app): play / pause, next, previous'],
   ] as [string, string][],
   chart: 'Popular in Thailand', chartNote: 'Top music videos on YouTube in Thailand', audiusTrending: 'Trending on Audius',
   yourPlaylists: 'Your playlists', greeting: ['Good morning', 'Good afternoon', 'Good evening'],
@@ -95,6 +96,7 @@ const TH: Text = {
   keys: [
     ['Space', 'เล่น / หยุด'], ['Ctrl + →', 'เพลงถัดไป'], ['Ctrl + ←', 'เพลงก่อนหน้า'], ['→ / ←', 'เดินหน้า / ถอยหลัง 5 วินาที'],
     ['↑ / ↓', 'เพิ่ม / ลดเสียง'], ['L', 'ถูกใจเพลงนี้'], ['R', 'โหมดเล่นซ้ำ'], ['/', 'ค้นหา'], ['?', 'ดูรายการนี้'],
+    ['Ctrl + Alt + P / → / ←', 'กดจากแอปไหนก็ได้ (แอป Windows): เล่น/หยุด, เพลงถัดไป, ก่อนหน้า'],
   ],
   chart: 'ยอดนิยมในไทย', chartNote: 'มิวสิกวิดีโอยอดนิยมบน YouTube ในประเทศไทย', audiusTrending: 'มาแรงบน Audius',
   yourPlaylists: 'เพลย์ลิสต์ของคุณ', greeting: ['สวัสดีตอนเช้า', 'สวัสดีตอนบ่าย', 'สวัสดีตอนเย็น'],

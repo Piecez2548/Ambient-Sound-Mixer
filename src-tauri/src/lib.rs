@@ -22,6 +22,8 @@ use tauri_plugin_updater::UpdaterExt;
 const PORT: u16 = 47821;
 const TRAY_ID: &str = "main";
 const SHORTCUT: &str = "ctrl+alt+p";
+const SHORTCUT_NEXT: &str = "ctrl+alt+right";
+const SHORTCUT_PREV: &str = "ctrl+alt+left";
 const UPDATE_CHECK: Duration = Duration::from_secs(6 * 3600);
 
 #[derive(Default)]
@@ -475,6 +477,17 @@ pub fn run() {
                     toggle_play(app);
                 }
             });
+            // Next / previous song from anywhere (in a game, another app). Media keys are left
+            // alone so they keep working for other players.
+            for (keys, event_name) in [(SHORTCUT_NEXT, "media-next"), (SHORTCUT_PREV, "media-prev")] {
+                let _ = app.global_shortcut().on_shortcut(keys, move |app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.emit(event_name, ());
+                        }
+                    }
+                });
+            }
             setup_tray(&handle)?;
             create_window(&handle, hidden)?;
             if !cfg!(debug_assertions) {

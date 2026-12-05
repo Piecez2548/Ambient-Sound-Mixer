@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { resolveLookup, similarTracks, songKey } from '../lib/music';
-import { getPlayer, setVideoEvents, setVideoPlaying, showVideo } from '../lib/videoHost';
+import { getPlayer, revealForPlay, setVideoEvents, setVideoPlaying, showVideo } from '../lib/videoHost';
 import { indexAfterMove, moveItem, nextIndex } from './queue';
 import { usePersistentState } from '../lib/storage';
 
@@ -17,6 +17,8 @@ export interface Track {
   query?: string;
   duration?: number;
   source: string;
+  /** Playing the song's audio version (for lyrics timing): the music video it stands in for. */
+  mv?: { videoId: string; duration: number };
 }
 
 export type Repeat = 'off' | 'all' | 'one';
@@ -50,6 +52,8 @@ const keepTracks = (list: Track[]) => list.filter(keepable);
 const YT_ENDED = 0;
 const YT_PLAYING = 1;
 const YT_PAUSED = 2;
+const YT_CUED = 5;
+const YT_UNSTARTED = -1;
 
 /**
  * The music player. Audius streams and local files play in one <audio> element; YouTube songs
@@ -176,6 +180,7 @@ export function usePlayer() {
     if (videoLoaded.current) {
       // Reload rather than seekTo(0): seeking a finished video reports "paused" and would stop.
       const id = currentIdRef.current;
+      revealForPlay();
       if (id) void getPlayer().then((p) => p.loadVideoById(id));
     } else if (audio.current) {
       audio.current.currentTime = 0;
@@ -276,10 +281,17 @@ export function usePlayer() {
       a?.pause();
       a?.removeAttribute('src');
       showVideo(true);
+      if (playingRef.current) revealForPlay();
       void getPlayer().then((p) => {
         p.setVolume(fadeRef.current ? 0 : level); // with fading on, it rises from silence
-        if (playingRef.current) p.loadVideoById(t.videoId!);
-        else p.cueVideoById(t.videoId!);
+        // Switching versions mid-song (swapVideo) carries on from the same point in the song.
+        const startSeconds = startAtRef.current;
+        startAtRef.current = 0;
+        if (startSeconds) setTime(startSeconds);
+        if (playingRef.current) {
+          p.loadVideoById({ videoId: t.videoId!, startSeconds });
+          makeSureItStarts(p, t.videoId!);
+        } else p.cueVideoById({ videoId: t.videoId!, startSeconds });
       });
     } else {
       showVideo(false);
@@ -299,9 +311,25 @@ export function usePlayer() {
   }, [playing, key]);
   useEffect(() => setVideoPlaying(playing && isVideo), [playing, isVideo]);
 
+  /**
+   * Belt and braces: if the player should be playing this video but YouTube is still sitting on
+   * it (cued / not started) a moment later, start it.
+   */
+  const makeSureItStarts = (p: YT.Player, id: string) => {
+    window.setTimeout(() => {
+      const s = p.getPlayerState();
+      const sameVideo = currentIdRef.current === id;
+      if (playingRef.current && sameVideo && (s === YT_CUED || s === YT_UNSTARTED)) {
+        revealForPlay();
+        p.playVideo();
+      }
+    }, 1200);
+  };
+
   useEffect(() => {
     if (!current || current.query) return;
     if (current.videoId) {
+      if (playing) revealForPlay();
       void getPlayer().then((p) => {
         if (!playing) return p.pauseVideo();
         // After the queue ran out the video sits at its end; Play starts it over. (Reloading, not
@@ -309,6 +337,7 @@ export function usePlayer() {
         const d = p.getDuration();
         if (p.getPlayerState() === YT_ENDED || (d > 0 && d - p.getCurrentTime() < 1)) p.loadVideoById(current.videoId!);
         else p.playVideo();
+        makeSureItStarts(p, current.videoId!);
       });
     } else if (audio.current && current.url) {
       if (playing) void audio.current.play().catch(() => setPlaying(false));
@@ -491,6 +520,16 @@ export function usePlayer() {
 
   const clearLiked = useCallback(() => setLikedTracks([]), []);
 
+  /**
+   * Play another video of the same song, from `startAt` seconds: the audio version while lyrics
+   * show (it matches their timing), or back to the music video. `mv` is the music video to return to.
+   */
+  const startAtRef = useRef(0);
+  const swapVideo = useCallback((trackId: string, videoId: string, duration: number, startAt: number, mv?: Track['mv']) => {
+    startAtRef.current = Math.max(0, startAt);
+    setQueue((q) => q.map((t) => (t.id === trackId ? { ...t, videoId, duration, mv } : t)));
+  }, []);
+
   // OS media keys / overlay.
   useEffect(() => {
     if (!('mediaSession' in navigator) || !current) return;
@@ -508,10 +547,10 @@ export function usePlayer() {
   return useMemo(
     () => ({
       queue, index, current, playing, setPlaying, clock, duration, volume, setVolume, repeat, cycleRepeat,
-      liked, likedTracks, toggleLike, addLiked, clearLiked, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
+      liked, likedTracks, toggleLike, addLiked, clearLiked, swapVideo, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
       removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay, sleep, setSleep,
     }),
-    [queue, index, current, playing, clock, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, addLiked, clearLiked, history, resolving,
+    [queue, index, current, playing, clock, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, addLiked, clearLiked, swapVideo, history, resolving,
       next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat, autoplay,
       sleep],
   );

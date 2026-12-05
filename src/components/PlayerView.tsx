@@ -4,14 +4,14 @@ import {
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
-import { youtubeChart } from '../lib/music';
+import { findAudioVersion, youtubeChart } from '../lib/music';
 import { usePlayerTime, type Player, type Track } from '../state/usePlayer';
 import { useLibrary } from '../state/useLibrary';
 import { ArtistName, Cover, fmt, gradient, OpenArtist, useText } from './music/common';
 import { ArtistPage, HomePage, PlaylistPage, SearchPage, type View } from './music/pages';
 import { Modal } from './Modal';
 import { LibraryPanel, NowPlayingOverlay, ImportDialog, VideoSlot } from './music/panels';
-import { LiveLyrics } from './music/LiveLyrics';
+import { LiveLyrics, useLyrics } from './music/LiveLyrics';
 import { followSlots, setYouTubeCaptions } from '../lib/videoHost';
 import { CropImage } from './music/CropImage';
 
@@ -352,6 +352,36 @@ export function PlayerView({ player }: { player: Player }) {
     { v: { kind: 'home' }, label: x.home, icon: House },
     { v: { kind: 'search' }, label: x.search, icon: Search },
   ];
+
+  // Lyrics in time with the song: they're timed to the audio release, and a music video often runs
+  // longer (an opening scene…). Outside the MV style, with subtitles on, play the song's audio
+  // version instead (found by its length); the MV style brings the music video back. Either way
+  // the song carries on from the same point.
+  const lyrics = useLyrics(current);
+  const videoLength = player.duration;
+  useEffect(() => {
+    const songLength = lyrics?.duration;
+    if (!current?.videoId || !lyrics?.synced || !songLength) return;
+    const wantMv = nowStyle === 'video' || !subs;
+    if (wantMv && current.mv) {
+      // Back to the music video, at the same point of the song (its extra length taken as an intro).
+      const intro = Math.max(0, current.mv.duration - songLength);
+      player.swapVideo(current.id, current.mv.videoId, current.mv.duration, player.clock.get() + intro, undefined);
+      return;
+    }
+    if (wantMv || current.mv || !videoLength || videoLength - songLength <= 8) return;
+    let live = true;
+    const track = current;
+    void findAudioVersion(track, songLength).then((audio) => {
+      if (!live || !audio) return;
+      const intro = Math.max(0, videoLength - songLength);
+      player.swapVideo(track.id, audio.videoId, audio.duration, player.clock.get() - intro, { videoId: track.videoId!, duration: videoLength });
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.id, current?.videoId, lyrics, nowStyle, subs, videoLength]);
 
   // Layout changes that move the video's place without an animation: tell the video layer.
   useLayoutEffect(() => followSlots(500), [panel, menu, view.kind, nowStyle, mvFull, np, mini, index]);

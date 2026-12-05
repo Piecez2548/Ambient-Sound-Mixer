@@ -84,6 +84,21 @@ function place() {
   if (performance.now() < burstUntil) frame = requestAnimationFrame(place);
 }
 
+/**
+ * About to start a video: make the layer visible right now. A YouTube player that is hidden
+ * (display: none, e.g. paused with no slot on screen) loads the video but doesn't start it.
+ */
+export function revealForPlay() {
+  playingNow = true;
+  if (!host || !shown) return;
+  if (frame) {
+    cancelAnimationFrame(frame);
+    frame = 0;
+  }
+  lastPlace = '';
+  place();
+}
+
 /** The page's layout just changed (a panel pinned, another view): follow the slots for a moment. */
 export function followSlots(ms = 500) {
   schedule(ms);

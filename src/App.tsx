@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CreateModal, type CreateTab } from './components/CreateModal';
 import { MixerPanel } from './components/MixerPanel';
 import { TemplatesPanel } from './components/TemplatesPanel';
@@ -115,22 +115,30 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [setPlaying, mode, player.setPlaying]);
 
-  // Electron tray menu: Play/Pause item + keep its label in sync.
+  // Tray menu Play/Pause and the global shortcuts (Ctrl+Alt+P, Ctrl+Alt+→ / ←, from anywhere in
+  // Windows): they act on whichever mode is open, and the tray label follows it.
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   useEffect(() => {
     const bridge = (window as any).ambient;
-    return bridge?.onTogglePlay?.(() => setPlaying((p) => !p));
-  }, [setPlaying]);
+    const offs = [
+      bridge?.onTogglePlay?.(() => (modeRef.current === 'player' ? player.setPlaying((p) => !p) : setPlaying((p) => !p))),
+      bridge?.onMediaNext?.(() => modeRef.current === 'player' && player.next()),
+      bridge?.onMediaPrev?.(() => modeRef.current === 'player' && player.prev()),
+    ];
+    return () => offs.forEach((off) => off?.());
+  }, [setPlaying, player.setPlaying, player.next, player.prev]);
   useEffect(() => {
-    (window as any).ambient?.setPlaying?.(playing && active.length > 0);
-  }, [playing, active.length]);
+    (window as any).ambient?.setPlaying?.(mode === 'player' ? player.playing : playing && active.length > 0);
+  }, [mode, player.playing, playing, active.length]);
 
-  // Media keys / OS media overlay.
+  // Media keys / OS media overlay (the music player sets its own while it's open).
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (!('mediaSession' in navigator) || mode === 'player') return;
     navigator.mediaSession.metadata = new MediaMetadata({ title: 'Ambient Sound Mixer', artist: t('media.sounds', { n: active.length }) });
     navigator.mediaSession.setActionHandler('play', () => setPlaying(true));
     navigator.mediaSession.setActionHandler('pause', () => setPlaying(false));
-  }, [active.length, setPlaying, t]);
+  }, [active.length, setPlaying, t, mode]);
 
   return (
     <div className={`app mode-${mode}`}>

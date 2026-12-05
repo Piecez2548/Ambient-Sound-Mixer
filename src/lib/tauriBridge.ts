@@ -31,6 +31,9 @@ export async function installTauriBridge(): Promise<void> {
     isTauri: true,
     platform: 'win32',
     onTogglePlay: (cb: () => void) => on<null>('toggle-play', () => cb()),
+    /** Ctrl+Alt+→ / Ctrl+Alt+← pressed anywhere in Windows. */
+    onMediaNext: (cb: () => void) => on<null>('media-next', () => cb()),
+    onMediaPrev: (cb: () => void) => on<null>('media-prev', () => cb()),
     setPlaying: (playing: boolean) => void invoke('set_playing', { playing: Boolean(playing) }),
     onUpdateReady: (cb: (v: string) => void) => on<string>('update-ready', cb),
     getUpdate: () => invoke<string | null>('get_update'),

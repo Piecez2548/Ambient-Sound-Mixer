@@ -214,6 +214,44 @@ export async function similarTracks(last: Track, skip: Set<string>): Promise<Tra
   return uniqueSongs(mixed.filter((t) => !heard.has(`title:${squash(t.title)}`))).slice(0, 10);
 }
 
+// ---------- the audio version of a music video ----------
+/**
+ * Lyrics are timed to the audio release; a music video often runs longer (an opening scene, an
+ * ending). This finds an upload of the same song whose length matches the recording the lyrics
+ * were timed to (within 3 s): "Official Audio", a Topic channel's track, a lyric video. Remembered
+ * per video (one YouTube search the first time, none after).
+ */
+export async function findAudioVersion(track: Track, length: number): Promise<{ videoId: string; duration: number } | null> {
+  if (!track.videoId) return null;
+  const key = `asm:music:audio:${track.videoId}`;
+  const known = storage.get<{ videoId: string; duration: number } | 0>(key);
+  if (known !== undefined) return known || null;
+  const title = plainTitle(track.title);
+  const artist = primaryArtist(track.artist);
+  const want = songKey(title);
+  const who = songKey(artist);
+  // The same song (title) by the same artist (not a cover), within 4 s of the lyrics' recording.
+  const pick = (results: Track[]) =>
+    results
+      .filter((t) => {
+        if (!t.videoId || t.videoId === track.videoId || !t.duration || Math.abs(t.duration - length) > 4) return false;
+        const k = songKey(t.title);
+        const a = songKey(t.artist);
+        return k.length > 0 && (k.includes(want) || want.includes(k)) && (!who || a.includes(who) || who.includes(a));
+      })
+      .sort((a, b) => Math.abs(a.duration! - length) - Math.abs(b.duration! - length))[0];
+  let best: Track | undefined;
+  try {
+    // The plain search first (often already in this browser's cache: no YouTube quota), then "audio".
+    best = pick(await youtubeSearch(`${artist} ${title}`)) ?? pick(await youtubeSearch(`${artist} ${title} audio`));
+  } catch {
+    return null; // offline or out of quota: try another time
+  }
+  const found = best ? { videoId: best.videoId!, duration: best.duration! } : null;
+  storage.set(key, found ?? 0);
+  return found;
+}
+
 // ---------- YouTube playlist import ----------
 export async function youtubePlaylist(link: string) {
   const list = await call<{ name: string; owner: string; cover: string | null; items: Song[] }>({ ytlist: link.trim() });
