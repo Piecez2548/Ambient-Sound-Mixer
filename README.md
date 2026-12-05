@@ -1,6 +1,6 @@
 # Ambient Sound Mixer
 
-Mix ambient sounds pulled from YouTube (rain, thunder, cafe, waves, forest…), set a volume for each sound plus a master volume, and set a sleep timer (it fades out over the last 30 seconds). Runs on the web and as a Windows app, alongside a native music player.
+Mix ambient sounds pulled from YouTube (rain, thunder, cafe, waves, forest…), set a volume for each sound plus a master volume, and set a sleep timer (it fades out over the last 30 seconds). Runs on the web and as a Windows app, with a Spotify-style music player built in.
 
 - **Web:** https://ambient-sound-mixer-lake.vercel.app (Vercel auto-deploys from `main`)
 - **Windows:** download the installer from [Releases](https://github.com/Piecez2548/Ambient-Sound-Mixer/releases/latest). The app updates itself when a new release is published.
@@ -54,9 +54,9 @@ The Windows app is a [Tauri 2](https://tauri.app) shell (`src-tauri/`) around th
 - **Moving from the Electron app (v0.7.x)**: the Electron app's updater reads `latest.yml`, which v0.8.0+ releases also publish, pointing at the Tauri installer. The installer's pre-install hook (`src-tauri/windows/hooks.nsh`) closes and silently uninstalls the Electron app (keeping its data folder) and carries over *Start with Windows*. On first run the app copies the Electron app's localStorage (read from its LevelDB, `src-tauri/src/migrate.rs`) and `settings.json`, so mixes, volumes, templates and sync settings come along, and it opens in the mixer.
 - The installer isn't code-signed, so Windows SmartScreen shows "Windows protected your PC" the first time: click **More info → Run anyway**.
 
-### Music player (native)
+### Music player (native) — retired
 
-`player/` is a separate, native music player written in Rust (Slint + rodio, about 40 MB of RAM). It has its own installer and releases (`player-v*` tags) and updates itself from them. See `player/installer/build.ps1`.
+`player/` is a separate, native music player written in Rust (Slint + rodio, about 40 MB of RAM). It is **no longer developed**: it can only play Audius and local files (YouTube songs need YouTube's own player, which lives in the main app), and the main app's Music player mode has everything it had and more. The code stays here for reference; no new `player-v*` releases are made. Old installs keep working.
 
 ## Music player
 
@@ -87,7 +87,7 @@ The **Check built-in videos** GitHub workflow runs it every Monday at 02:00 UTC,
 2. Set `TAURI_SIGNING_PRIVATE_KEY` to the updater key (file path or contents) and run `npm run release`.
 3. Create a GitHub release tagged `v<version>`, marked Latest, with the three files from `release/`: the installer, `latest.json` and `latest.yml`. Installed apps pick it up within 6 hours.
 
-Music player releases are separate (`player-v<version>`, never marked Latest), so they don't get in the way of the app's updater.
+The retired native player had its own releases (`player-v<version>`, never marked Latest); there are no new ones.
 
 ## Cloud sync storage
 
