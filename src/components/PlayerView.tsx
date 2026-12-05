@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type PointerEvent } from 'react';
 import {
   Captions, Clapperboard, GalleryHorizontal, Minimize, PanelRightClose, PanelRightOpen, Trash2, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Pin, Pause, Play, Repeat, Repeat1, Search, Shuffle,
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
@@ -98,25 +98,42 @@ function usePeek() {
 }
 
 // ---------- the parts that follow the playback position (the rest doesn't redraw with it) ----------
-/** The bar along the top of the player bar: a coloured fill that runs with the song, and drag to seek. */
+/**
+ * The bar along the top of the player bar: a coloured fill that runs with the song, and drag to
+ * seek. Pointing at it shows the time at that spot; on a phone the times sit at both ends.
+ */
 function SeekBar({ player, total }: { player: Player; total: number }) {
   const time = usePlayerTime(player);
   const pct = total ? Math.min(100, (time / total) * 100) : 0;
+  const [tip, setTip] = useState<number | null>(null); // 0–1 along the bar, while pointing at it
+  const point = (e: PointerEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setTip(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
+  };
   return (
     <>
-      <div className={`seek-track${player.playing ? ' on' : ''}`} aria-hidden>
-        <i style={{ width: `${pct}%` }} />
+      <span className="seek-time">{fmt(Math.min(time, total))}</span>
+      <div className="seek-line" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setTip(null)} onPointerUp={(e) => e.pointerType !== 'mouse' && setTip(null)}>
+        <div className={`seek-track${player.playing ? ' on' : ''}`} aria-hidden>
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <input
+          className="seek"
+          type="range"
+          min={0}
+          max={Math.max(total, 1)}
+          step={0.5}
+          value={Math.min(time, total)}
+          onChange={(e) => player.seek(Number(e.target.value))}
+          aria-label="Seek"
+        />
+        {tip !== null && total > 0 && (
+          <span className="seek-tip" style={{ left: `${tip * 100}%` }} aria-hidden>
+            {fmt(tip * total)}
+          </span>
+        )}
       </div>
-      <input
-        className="seek"
-        type="range"
-        min={0}
-        max={Math.max(total, 1)}
-        step={0.5}
-        value={Math.min(time, total)}
-        onChange={(e) => player.seek(Number(e.target.value))}
-        aria-label="Seek"
-      />
+      <span className="seek-time">{fmt(total)}</span>
     </>
   );
 }

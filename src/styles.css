@@ -2151,6 +2151,49 @@ a {
   height: 14px;
   display: flex;
   align-items: center;
+  gap: 10px;
+}
+/* The times at the ends of the bar: only on a phone, where the bar has no room for them elsewhere. */
+.seek-time {
+  display: none;
+  flex: none;
+  min-width: 30px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+.seek-time:last-child {
+  text-align: right;
+}
+.seek-line {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+/* The time at the spot being pointed at. */
+.seek-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(12, 12, 18, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  animation: seek-tip-in 0.15s ease-out;
+}
+@keyframes seek-tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px);
+  }
 }
 /* The progress: a track with a coloured fill that grows with the song. While playing, the colour
    flows along it and the tip glows softly; hovering thickens it for dragging. */
@@ -2166,7 +2209,7 @@ a {
   pointer-events: none;
   transition: height 0.2s ease;
 }
-.seek-wrap:hover .seek-track {
+.seek-line:hover .seek-track {
   height: 7px;
 }
 .seek-track i {
@@ -2198,7 +2241,7 @@ a {
 .seek-track.on i::after {
   animation: seek-pulse 1.8s ease-in-out infinite;
 }
-.seek-wrap:hover .seek-track i::after {
+.seek-line:hover .seek-track i::after {
   animation: none;
   transform: translateY(-50%) scale(1.25);
 }
@@ -4351,12 +4394,53 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   .player-view.panel-open .player-bar {
     bottom: 76px;
     width: calc(100% - 16px);
-    padding: 10px 14px 8px;
+    padding: 30px 14px 8px;
     gap: 6px;
     border-radius: 20px;
   }
   .player-bar .bar-now {
     justify-self: stretch;
+  }
+  /* The progress runs the full width of the card, with the times at its ends and room for a finger. */
+  .seek-wrap {
+    left: 14px;
+    right: 14px;
+    top: 6px;
+    height: 22px;
+  }
+  .seek-time {
+    display: block;
+  }
+  .seek-track {
+    height: 5px;
+  }
+  /* The small video sits just above the player bar instead of over it (200px is YouTube's least). */
+  .yt-music-host.mini {
+    right: 8px;
+    bottom: 222px;
+    width: 200px;
+    height: 200px;
+  }
+  .ll-note {
+    max-width: 100%;
+    padding: 0 16px;
+    white-space: normal;
+    text-align: center;
+  }
+  .quick .qa {
+    width: 48px;
+    height: 48px;
+  }
+  .quick {
+    height: 48px;
+    gap: 8px;
+  }
+  .quick b {
+    padding-right: 8px;
+    font-size: 12.5px;
+  }
+  .quick .card-play {
+    display: none; /* a tap opens the playlist, which has its own Play */
   }
   .bar-controls {
     gap: 6px;
