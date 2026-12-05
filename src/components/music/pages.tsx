@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, Download, FolderOpen, Heart, Music, Pencil, Search, Shuffle, Trash2 } from 'lucide-react';
+import { Check, Clock, Download, FolderOpen, Heart, Link, Music, Pencil, Search, Shuffle, Trash2, X } from 'lucide-react';
 import { audiusSearch, audiusTrending } from '../../lib/audius';
 import { artistTracks, MusicError, youtubeChart, youtubeSearch } from '../../lib/music';
+import { buildPlaylistUrl, shareableCount } from '../../lib/sharePlaylist';
 import { readStats, topArtists, topSongs } from '../../lib/stats';
+import { usePersistentState } from '../../lib/storage';
 import type { Player, Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
 import { ArtistName, Card, Cover, LikedArt, Mosaic, PlayGlyph, SongRow, useText } from './common';
@@ -170,6 +172,9 @@ function MonthStats({ player, open }: { player: Player; open: (v: View) => void 
 type Source = 'all' | 'youtube' | 'audius';
 const lastSearch: { q: string; yt: Track[]; au: Track[] } = { q: '', yt: [], au: [] };
 
+/** Searches you ran lately, newest first. Running one again uses this browser's cache: no YouTube quota. */
+const MAX_RECENT = 12;
+
 export function SearchPage({ player, library, onImport, onFiles }: PageProps & { onImport: () => void; onFiles: () => void }) {
   const x = useText();
   const [q, setQ] = useState(lastSearch.q);
@@ -182,10 +187,12 @@ export function SearchPage({ player, library, onImport, onFiles }: PageProps & {
   const [auErr, setAuErr] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
+  const [recent, setRecent] = usePersistentState<string[]>('asm:music:recentSearches', []);
 
   const run = (query: string) => {
     const s = query.trim();
     if (!s) return;
+    setRecent((r) => [s, ...r.filter((v) => v.toLowerCase() !== s.toLowerCase())].slice(0, MAX_RECENT));
     setShown(s);
     setYtErr(null);
     setAuErr(false);
@@ -247,6 +254,37 @@ export function SearchPage({ player, library, onImport, onFiles }: PageProps & {
         </button>
       </div>
 
+      {recent.length > 0 && (!shown || !q.trim()) && (
+        <div className="search-recent">
+          <div className="search-recent-head">
+            <h3>{x.recentSearches}</h3>
+            <button className="link" onClick={() => setRecent([])}>
+              {x.clearRecent}
+            </button>
+          </div>
+          <div className="search-recent-list">
+            {recent.map((r) => (
+              <span key={r} className="recent-chip">
+                <button
+                  onClick={() => {
+                    setQ(r);
+                    run(r);
+                  }}
+                >
+                  <Clock size={13} /> {r}
+                </button>
+                <button
+                  className="recent-x"
+                  aria-label={x.remove}
+                  onClick={() => setRecent((cur) => cur.filter((v) => v !== r))}
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       {!shown && (
         <div className="search-empty">
           <p>{x.searchHint}</p>
@@ -342,6 +380,25 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
   const kindLabel = pl?.source === 'spotify' ? x.fromSpotify : x.playlist;
   const total = tracks.reduce((s, t) => s + (t.duration ?? 0), 0);
   const playingHere = player.playing && tracks.some((t) => t.id === player.current?.id);
+  // Share: a link that carries the songs (see sharePlaylist.ts).
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => {
+    if (!copied) return;
+    const id = window.setTimeout(() => setCopied(null), 3500);
+    return () => window.clearTimeout(id);
+  }, [copied]);
+  const canShare = shareableCount(tracks) > 0;
+  const share = async () => {
+    const url = buildPlaylistUrl(title, tracks);
+    const skipped = tracks.length - shareableCount(tracks);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      window.prompt(x.sharePlaylist, url);
+      return;
+    }
+    setCopied(skipped > 0 ? `${x.linkCopied} · ${x.shareSkipped.replace('{n}', String(skipped))}` : x.linkCopied);
+  };
 
   return (
     <div className="page page-playlist">
@@ -379,6 +436,11 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
         <button className="icon-btn" disabled={!tracks.length} title={x.shuffle} aria-label={x.shuffle} onClick={() => player.playList(tracks, true)}>
           <Shuffle size={22} />
         </button>
+        {canShare && (
+          <button className={`icon-btn${copied ? ' done' : ''}`} title={x.sharePlaylist} aria-label={x.sharePlaylist} onClick={() => void share()}>
+            {copied ? <Check size={20} /> : <Link size={20} />}
+          </button>
+        )}
         {pl && (
           <>
             <button
@@ -406,6 +468,11 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
               <Trash2 size={18} />
             </button>
           </>
+        )}
+        {copied && (
+          <span className="pl-copied" role="status">
+            {copied}
+          </span>
         )}
       </div>
       {tracks.length === 0 && view.kind === 'playlist' ? (

@@ -1,0 +1,825 @@
+/* ---------- Now Playing styles: cards / music video / my picture ---------- */
+.now-styles {
+  position: absolute;
+  top: 54px;
+  right: 28px;
+  z-index: 9;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(14, 15, 20, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+}
+.now-styles button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.now-styles button:hover {
+  color: #fff;
+}
+.now-styles button.active {
+  background: rgba(255, 255, 255, 0.92);
+  color: #0a0b10;
+  font-weight: 600;
+}
+
+/* The player bar's edges, so Now Playing lines up with it (same sums as .player-bar). */
+.player-view {
+  --bar-w: min(1240px, calc(100% - 40px));
+  --bar-l: calc(50% - var(--bar-w) / 2);
+}
+.player-view.panel-open {
+  --bar-w: min(1240px, calc(100% - 384px));
+  --bar-l: calc(364px + (100% - 384px) / 2 - var(--bar-w) / 2);
+}
+/* The area between the nav and the player bar, edge to edge with the bar (and clear of the
+   Customize panel when it's open). */
+.now-video,
+.now-image,
+.live-lyrics.ll-cards {
+  position: absolute;
+  left: var(--bar-l);
+  width: var(--bar-w);
+  z-index: 2;
+  transition: left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.player-view.rpanel-open .now-video,
+.player-view.rpanel-open .now-image,
+.player-view.rpanel-open .live-lyrics.ll-cards {
+  width: calc(100% - var(--bar-l) - 368px);
+}
+.player-view.rpanel-open .stage {
+  right: 344px;
+}
+.player-view.rpanel-open .music-main {
+  right: 368px;
+}
+
+/* ---------- Customize: the panel on the right ---------- */
+.right-panel {
+  position: absolute;
+  right: 28px;
+  top: 64px;
+  bottom: 128px;
+  width: 320px;
+  z-index: 10;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.right-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 12px 6px 18px;
+}
+.right-panel h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.rp-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rp-body section {
+  padding: 10px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.rp-body section:last-child {
+  border-bottom: 0;
+}
+.rp-body h3 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.6);
+}
+.rp-status {
+  color: var(--accent-2);
+  font-weight: 500;
+}
+.style-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.style-tiles button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 6px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.75);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.style-tiles button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.style-tiles button.active {
+  border-color: var(--accent-2);
+  background: rgba(139, 92, 246, 0.18);
+  color: #fff;
+}
+.rp-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rp-toggle-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rp-toggle-text b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.rp-toggle-text small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.switch {
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  position: relative;
+  transition: background 0.2s;
+}
+.switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.switch.on {
+  background: var(--accent);
+}
+.switch.on i {
+  transform: translateX(14px);
+}
+.rp-offset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 4px 8px 33px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.rp-offset .rp-chips {
+  align-items: center;
+}
+.rp-offset b {
+  min-width: 58px;
+  text-align: center;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.rp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rp-row .pill-btn {
+  padding: 8px 14px;
+  font-size: 12px;
+}
+.rp-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.rp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rp-chips button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.rp-chips button:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.rp-chips button.on {
+  background: #fff;
+  border-color: #fff;
+  color: #0a0b10;
+  font-weight: 600;
+}
+.rp-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rp-links button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.rp-links button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.panel-open-btn.right {
+  left: auto;
+  right: 20px;
+}
+/* On wider screens the panels open from the edges (below); the button is for phones. */
+.phone-only {
+  display: none !important;
+}
+
+/* ---------- Side panels: open from the screen's edges ----------
+   A thin bar on each edge shows a panel is there; the mouse reaching it opens the panel over the
+   page ("peek"), and it closes a moment after the mouse leaves. Pinned, it stays and the page
+   makes room for it. */
+.peek-zone {
+  display: contents;
+}
+.edge-handle {
+  position: absolute;
+  top: 50px;
+  bottom: 24px;
+  width: 16px;
+  z-index: 44;
+  cursor: pointer;
+}
+.edge-handle.left {
+  left: 0;
+}
+.edge-handle.right {
+  right: 0;
+}
+.edge-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 72px;
+  margin-top: -36px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.12);
+  transition: height 0.25s, margin 0.25s, background 0.25s, box-shadow 0.25s;
+}
+.edge-handle.left::after {
+  left: 5px;
+}
+.edge-handle.right::after {
+  right: 5px;
+}
+.edge-handle:hover::after {
+  height: 120px;
+  margin-top: -60px;
+  background: var(--accent-2);
+  box-shadow: 0 0 18px rgba(167, 139, 250, 0.6);
+}
+/* Covers the gap between the screen edge and a peeking panel, so moving the mouse across it
+   doesn't count as leaving. */
+.edge-bridge {
+  position: absolute;
+  top: 50px;
+  bottom: 24px;
+  width: 40px;
+  z-index: 46;
+}
+.edge-bridge.left {
+  left: 0;
+}
+.edge-bridge.right {
+  right: 0;
+}
+/* Peeking: floats over the page (and the video), a little more solid, with a deeper shadow. */
+.queue-panel.peek,
+.right-panel.peek {
+  z-index: 47;
+  background: rgba(14, 15, 20, 0.82);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+/* Opening: slides in from its edge, settling with a slight scale; closing: slides back out. */
+.queue-panel {
+  animation: panel-in-left 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: left center;
+}
+.right-panel {
+  animation: panel-in-right 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: right center;
+}
+.queue-panel.leaving {
+  animation: panel-out-left 0.2s ease-in forwards;
+}
+.right-panel.leaving {
+  animation: panel-out-right 0.2s ease-in forwards;
+}
+@keyframes panel-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.97);
+    filter: blur(2px);
+  }
+}
+@keyframes panel-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(0.97);
+    filter: blur(2px);
+  }
+}
+@keyframes panel-out-left {
+  to {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.98);
+  }
+}
+@keyframes panel-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(24px) scale(0.98);
+  }
+}
+/* The rows inside follow a beat behind, so the panel doesn't arrive as one block. */
+.queue-panel .lib-row,
+.right-panel .rp-body section {
+  animation: panel-row-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.queue-panel .lib-row:nth-child(2),
+.right-panel .rp-body section:nth-child(2) {
+  animation-delay: 0.03s;
+}
+.queue-panel .lib-row:nth-child(3),
+.right-panel .rp-body section:nth-child(3) {
+  animation-delay: 0.06s;
+}
+.queue-panel .lib-row:nth-child(n + 4),
+.right-panel .rp-body section:nth-child(n + 4) {
+  animation-delay: 0.09s;
+}
+@keyframes panel-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .queue-panel,
+  .right-panel,
+  .queue-panel .lib-row,
+  .right-panel .rp-body section {
+    animation: none !important;
+  }
+}
+
+/* Music video: as large as fits, the song and lyrics below it. */
+.now-video {
+  top: 104px;
+  bottom: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.nv-frame {
+  width: min(100%, calc((100vh - 500px) * 16 / 9));
+  min-width: 356px;
+  aspect-ratio: 16 / 9;
+  flex: none;
+}
+/* The frame keeps its 16:9 shape whatever is inside (a square album cover used to stretch it
+   over the tabs while the song was being found). */
+.nv-frame {
+  position: relative;
+  min-height: 0;
+}
+.nv-frame > .nv-video {
+  position: absolute;
+  inset: 0;
+}
+.nv-frame > .cover.nv-video {
+  object-fit: contain;
+  background: rgba(0, 0, 0, 0.45);
+}
+/* Progress under the song (Music video and Background picture styles). */
+/* MV style, when the subtitles can't line up with this video. */
+.ll-note {
+  max-width: 520px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.nv-finding {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  color: #fff;
+  white-space: nowrap;
+}
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #fff;
+  animation: spin 0.8s linear infinite;
+}
+.nv-video {
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  object-fit: cover;
+}
+.nv-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.nv-info b {
+  font-size: 20px;
+}
+.nv-info em {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* My picture: the picture fills the view, lyrics large in the middle, the video in a card. */
+.now-image {
+  top: 104px;
+  bottom: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.ni-tools {
+  position: absolute;
+  top: 0;
+  display: flex;
+  gap: 8px;
+}
+.ni-tools .pill-btn:not(.primary) {
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+}
+/* Crop dialog */
+.crop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.crop-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #000;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+.crop-frame:active {
+  cursor: grabbing;
+}
+.crop-frame img {
+  position: absolute;
+  max-width: none;
+  user-select: none;
+  pointer-events: none;
+}
+.crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(420px, 100%);
+  font-size: 13px;
+}
+.crop-zoom input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.crop-zoom small {
+  min-width: 36px;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.6);
+}
+.crop-size {
+  margin: 0;
+  max-width: 520px;
+  font-size: 12px;
+  color: #fbbf24;
+  text-align: center;
+}
+.crop .modal-actions {
+  align-self: stretch;
+}
+.ni-card {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  max-width: calc(100% - 20px);
+}
+.ni-video {
+  width: 356px; /* YouTube's player needs at least 200px each way */
+  height: 200px;
+  flex: none;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  object-fit: cover;
+}
+.ni-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+}
+.ni-text b {
+  font-size: 18px;
+}
+.ni-text em {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* ---------- Lyrics that follow the song ---------- */
+.live-lyrics {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  pointer-events: none;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.75);
+}
+.live-lyrics p {
+  margin: 0;
+  max-width: 900px;
+  line-height: 1.3;
+}
+.ll-prev,
+.ll-next {
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.45);
+}
+/* --p: how far through the line the song is (0–1); registered so it can animate smoothly. */
+@property --p {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.ll-cur {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  /* Karaoke fill: the sung part bright, the rest soft, with a feathered edge between. */
+  --sung: #fff;
+  --unsung: rgba(255, 255, 255, 0.5);
+  background: linear-gradient(
+    90deg,
+    var(--sung) calc(var(--p) * 100% - 6%),
+    var(--unsung) calc(var(--p) * 100% + 6%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 14px rgba(0, 0, 0, 0.6));
+  transition: --p 0.12s linear;
+  animation: ll-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ll-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+    letter-spacing: 0.04em;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* The line just sung drifts up and fades; the next one rises into place. */
+.ll-prev {
+  animation: ll-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ll-up {
+  from {
+    opacity: 0.9;
+    transform: translateY(26px) scale(1.12);
+  }
+}
+.ll-next {
+  animation: ll-rise 0.4s ease-out;
+}
+@keyframes ll-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ll-cur,
+  .ll-prev,
+  .ll-next {
+    animation: none;
+  }
+}
+
+/* ---------- Music video full screen ---------- */
+.app:has(.player-view.mv-full) .titlebar,
+.player-view.mv-full > :not(.now-video):not(.player-bg):not(.player-shade) {
+  display: none !important;
+}
+.player-view.mv-full .player-shade {
+  background: #000;
+}
+/* Above the YouTube layer (45) but see-through, so the video shows and takes clicks. */
+.now-video.full,
+.player-view.panel-open .now-video.full,
+.player-view.rpanel-open .now-video.full {
+  position: fixed;
+  inset: 0;
+  left: 0;
+  width: auto;
+  z-index: 46;
+  pointer-events: none;
+}
+/* The slot normally has a black fill; here it sits above the video, so it must be see-through. */
+.now-video.full .video-slot {
+  background: transparent;
+}
+.now-video.full .nv-frame {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  min-width: 0;
+  aspect-ratio: auto;
+}
+.now-video.full .nv-video {
+  border-radius: 0;
+  box-shadow: none;
+}
+/* Full screen: two small round buttons in the corner, quiet until pointed at. */
+.nv-full-tools {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+  opacity: 0.45;
+  transition: opacity 0.2s;
+}
+.nv-full-tools:hover {
+  opacity: 1;
+}
+.nv-full-tools button {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  cursor: pointer;
+}
+.nv-full-tools button.off {
+  color: rgba(255, 255, 255, 0.5);
+}
+.nv-full-btn {
+  margin-top: 8px;
+  padding: 6px 14px;
+  font-size: 12px;
+}
+/* Film-style subtitles: the video is the show, so they're modest — one line, centred near the
+   bottom, gold as it's sung, with just enough shadow to read on any picture. */
+.live-lyrics.ll-full {
+  position: absolute;
+  left: 50%;
+  bottom: 5vh;
+  transform: translateX(-50%);
+  width: min(90%, 1100px);
+  padding: 0;
+  gap: 6px;
+  text-shadow: none;
+}
+.ll-full .ll-cur {
+  font-size: clamp(22px, 2.5vw, 42px);
+  font-weight: 700;
+  line-height: 1.3;
+  --sung: #ffe9a8;
+  --unsung: rgba(255, 255, 255, 0.55);
+  background: linear-gradient(
+    90deg,
+    #fff6d6 0%,
+    var(--sung) calc(var(--p) * 100% - 6%),
+    var(--unsung) calc(var(--p) * 100% + 6%)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 10px rgba(255, 196, 92, 0.35)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.95))
+    drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+}
+/* Full screen: only the line being sung. */
+.ll-full .ll-prev,
+.ll-full .ll-next {
+  display: none;
+}
+/* A thin gold line that breathes under the lyrics. */
+.ll-full::after {
+  content: '';
+  width: min(220px, 30%);
+  height: 1px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 214, 140, 0.8), transparent);
+  animation: ll-glow 3s ease-in-out infinite;
+}
+@keyframes ll-glow {
+  50% {
+    opacity: 0.35;
+    transform: scaleX(0.7);
+  }
+}
+/* Cards: above the coverflow. */
+.live-lyrics.ll-cards {
+  bottom: 372px;
+}
+/* Music video: under the video, a little smaller. */
+.ll-video .ll-cur {
+  font-size: 24px;
+}
+/* My picture: the lyrics are the show. */
+.ll-image .ll-cur {
+  font-size: 42px;
+}
+.ll-image .ll-prev,
+.ll-image .ll-next {
+  font-size: 20px;
+}

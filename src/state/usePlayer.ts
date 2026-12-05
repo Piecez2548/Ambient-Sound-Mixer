@@ -48,6 +48,11 @@ const write = (key: string, value: unknown) => {
 /** Seconds of fade at the start and the end of each song. */
 const FADE_IN = 1.5;
 const FADE_OUT = 4;
+/**
+ * A video's last second is faded to silence and skipped: the next song starts loading then
+ * instead of after YouTube reports the end, which shortens the quiet gap between songs.
+ */
+const VIDEO_EARLY_END = 1;
 const keepable = (t: Track) => !t.url.startsWith('blob:');
 const keepTracks = (list: Track[]) => list.filter(keepable);
 const YT_ENDED = 0;
@@ -417,19 +422,26 @@ export function usePlayer() {
     if (!isVideo || !playing) return;
     let endedTicks = 0;
     let lastVol = -1;
+    let movedOn = false;
     const id = window.setInterval(() => {
       void getPlayer().then((p) => {
         const t = p.getCurrentTime() || 0;
         setTime(t);
         const d = p.getDuration();
         if (d) setDuration(d);
-        const v = Math.round(levelRef.current * fadeAt(t, d));
+        // Long songs fade out a second early and move on (see VIDEO_EARLY_END); short clips play out.
+        const early = fadeRef.current && d >= 30 ? VIDEO_EARLY_END : 0;
+        const v = Math.round(levelRef.current * fadeAt(t, d - early));
         if (v !== lastVol && (fadeRef.current || lastVol >= 0)) {
           p.setVolume(v);
           lastVol = v;
         }
         endedTicks = p.getPlayerState() === YT_ENDED ? endedTicks + 1 : 0;
         if (endedTicks === 3) songEnded();
+        else if (early && !movedOn && t > 0 && d - t <= early && p.getPlayerState() === YT_PLAYING) {
+          movedOn = true;
+          songEnded();
+        }
       });
     }, 500);
     return () => window.clearInterval(id);

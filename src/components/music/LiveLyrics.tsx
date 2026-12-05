@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { findLyrics, type Lyrics } from '../../lib/lyrics';
 import { plainTitle } from '../../lib/music';
+import { usePersistentState } from '../../lib/storage';
 import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
 import { useText } from './common';
 
@@ -73,11 +74,17 @@ export function useLyricOffset(track: Track | null) {
   return lyricOffset(track);
 }
 
+/** Subtitle timing set by hand for music videos (video id → seconds), synced across devices. */
+const MV_SYNC = 'asm:player:mvSync';
+/** How late a tap lands after the voice (reaction time plus the player's reporting lag). */
+const TAP_LAG = 0.25;
+
 /**
  * `strict` (the Music video style): if this video's length doesn't match the recording the
  * lyrics were timed to, show a note instead of lyrics. Where its extra length lies (an opening
  * scene, an ending, a cut in the middle) can't be known, and lyrics at the wrong time are worse
  * than none. The other styles play the audio version instead, so they always line up.
+ * Instead, you can tap the moment the first line is sung; that timing is remembered per video.
  */
 export function LiveLyrics({ player, className = '', strict = false }: { player: Player; className?: string; strict?: boolean }) {
   const x = useText();
@@ -95,16 +102,42 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
       queueMicrotask(() => listeners.forEach((f) => f()));
     }
   }
-  const offset = useLyricOffset(track);
+  const auto = useLyricOffset(track);
+  const [mvSync, setMvSync] = usePersistentState<Record<string, number>>(MV_SYNC, {});
+  const id = track ? track.videoId ?? track.id : '';
+  const manual = strict ? mvSync[id] : undefined;
   const lines = lyrics?.synced?.filter((l, i, all) => l.text || all[i - 1]?.text) ?? null;
   if (!lines || !lines.length) return null;
-  if (strict && Math.abs(extra) > 8) {
+  const mismatch = strict && Math.abs(extra) > 8;
+  if (mismatch && manual === undefined) {
+    const first = lines.find((l) => l.text) ?? lines[0];
+    const tap = () => setMvSync({ ...mvSync, [id]: Math.round((time - TAP_LAG - first.at) * 10) / 10 });
     return (
       <div className={`live-lyrics ${className}`}>
         <p className="ll-note">{x.subsMvMismatch}</p>
+        <p className="ll-note ll-tap-line">
+          {x.subsTapHint} <b>“{first.text}”</b>
+        </p>
+        <button type="button" className="ll-tap" onClick={tap}>
+          {x.subsTap}
+        </button>
       </div>
     );
   }
+  const offset = manual ?? auto;
+  const resync = manual !== undefined && (
+    <button
+      type="button"
+      className="ll-resync"
+      onClick={() => {
+        const rest = { ...mvSync };
+        delete rest[id];
+        setMvSync(rest);
+      }}
+    >
+      {x.subsResync}
+    </button>
+  );
 
   // The line being sung: the last one that has started. Shown LEAD seconds early: the eye needs a
   // moment to read it, and YouTube's reported time trails what you hear by a little.
@@ -134,6 +167,7 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
       <p className="ll-next" key={`n${i}`}>
         {next || ' '}
       </p>
+      {resync}
     </div>
   );
 }

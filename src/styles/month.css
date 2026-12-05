@@ -1,0 +1,111 @@
+/* ---------- Your month in music (Home) ---------- */
+.month-stats header {
+  align-items: baseline;
+}
+.ms-totals {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.ms-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.ms-grid h4 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.55);
+}
+.ms-songs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.ms-songs button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ms-songs button:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.ms-rank {
+  width: 18px;
+  text-align: center;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+.ms-songs .cover.thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  flex: none;
+}
+.ms-songs .track-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ms-songs .track-text b,
+.ms-songs .track-text small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ms-songs .track-text small,
+.ms-count {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+.ms-artists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ms-artists button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.ms-artists button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.ms-artists small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+}
+@media (max-width: 860px) {
+  .ms-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Short mode names for phones. */
+.mode-switch .short {
+  display: none;
+}
+/* "Your Library" is a nav tab only on phones (on wider screens it's the side panel). */
+.music-nav .nav-library {
+  display: none;
+}

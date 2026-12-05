@@ -11,6 +11,7 @@ import { usePlayer } from './state/usePlayer';
 import { useI18n } from './i18n';
 import { SyncLinkPrompt, SyncModal } from './components/SyncModal';
 import { readSharedMix } from './lib/share';
+import { hasSharedPlaylist } from './lib/sharePlaylist';
 import { readSyncLink } from './lib/sync';
 import { useMixer } from './state/useMixer';
 import { useRoutines } from './state/useRoutines';
@@ -78,6 +79,8 @@ export default function App() {
         history.replaceState(null, '', location.pathname + location.search);
         return;
       }
+      // #pl=… (a shared music playlist): the music player picks it up.
+      if (hasSharedPlaylist()) return setMode('player');
       const shared = readSharedMix();
       if (!shared) return;
       if (loadShared(shared)) setToast(t('toast.sharedLoaded', { n: shared.sounds.length }));

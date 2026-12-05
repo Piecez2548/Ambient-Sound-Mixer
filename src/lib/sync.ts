@@ -22,6 +22,7 @@ export const SYNC_KEYS = [
   'asm:player:likedTracks',
   'asm:player:playlists',
   'asm:player:history',
+  'asm:player:mvSync', // subtitle timing you set for music videos
 ] as const;
 export type SyncKey = (typeof SYNC_KEYS)[number];
 export const isSyncKey = (k: string): k is SyncKey => (SYNC_KEYS as readonly string[]).includes(k);

@@ -1,0 +1,305 @@
+/* ---------- Phones: Spotify's mobile layout ----------
+   Bottom: tab bar (Now / Home / Search / Your Library), with the player bar just above it.
+   Pages and Your Library fill the space above; the title bar is slimmed down. */
+@media (max-width: 700px) {
+  .titlebar {
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .brand-name,
+  .mode-switch .long,
+  .sync-btn span {
+    display: none;
+  }
+  .mode-switch .short {
+    display: inline;
+  }
+  .titlebar > .mode-switch button {
+    padding: 5px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .titlebar-status {
+    gap: 4px;
+  }
+  .titlebar-status > .dot {
+    display: none;
+  }
+
+  .music-nav,
+  .player-view.panel-open .music-nav {
+    top: auto;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 6px;
+    border-radius: 18px;
+    background: rgba(10, 11, 16, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(22px);
+    pointer-events: auto;
+    z-index: 12;
+  }
+  .music-nav button {
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    font-size: 11px;
+    backdrop-filter: none;
+  }
+  .music-nav button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .music-nav button.active {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+  .music-nav .nav-library {
+    display: inline-flex;
+  }
+  .panel-open-btn {
+    display: none;
+  }
+
+  .player-bar,
+  .player-view.panel-open .player-bar {
+    bottom: 76px;
+    width: calc(100% - 16px);
+    padding: 30px 14px 8px;
+    gap: 6px;
+    border-radius: 20px;
+  }
+  .player-bar .bar-now {
+    justify-self: stretch;
+  }
+  /* The progress runs the full width of the card, with the times at its ends and room for a finger. */
+  .seek-wrap {
+    left: 14px;
+    right: 14px;
+    top: 6px;
+    height: 22px;
+  }
+  .seek-time {
+    display: block;
+  }
+  .seek-track {
+    height: 5px;
+  }
+  /* The small video sits just above the player bar instead of over it (200px is YouTube's least). */
+  .yt-music-host.mini {
+    right: 8px;
+    bottom: 222px;
+    width: 200px;
+    height: 200px;
+  }
+  .ll-note {
+    max-width: 100%;
+    padding: 0 16px;
+    white-space: normal;
+    text-align: center;
+  }
+  .quick .qa {
+    width: 48px;
+    height: 48px;
+  }
+  .quick {
+    height: 48px;
+    gap: 8px;
+  }
+  .quick b {
+    padding-right: 8px;
+    font-size: 12.5px;
+  }
+  .quick .card-play {
+    display: none; /* a tap opens the playlist, which has its own Play */
+  }
+  .bar-controls {
+    gap: 6px;
+  }
+  .bar-controls .play-btn {
+    width: 46px;
+    height: 46px;
+  }
+
+  /* The player view runs under the 40px title bar. */
+  .music-main,
+  .player-view.panel-open .music-main {
+    top: 46px;
+    left: 8px;
+    right: 8px;
+    bottom: 236px;
+    border-radius: 16px;
+  }
+  .page {
+    padding: 16px 14px 28px;
+  }
+  .queue-panel {
+    top: 46px;
+    left: 8px;
+    right: 8px;
+    bottom: 236px;
+    width: auto;
+    z-index: 13;
+  }
+  .panel-video {
+    display: none; /* the video shows on the Now Playing card or in the corner instead */
+  }
+  .stage {
+    bottom: 250px;
+  }
+  .bg-pick {
+    bottom: 244px;
+    right: 10px;
+  }
+  .np-overlay {
+    bottom: 200px;
+  }
+  .now-video,
+  .now-image,
+  .player-view.panel-open .now-video,
+  .player-view.panel-open .now-image {
+    top: 54px;
+    bottom: 236px;
+    left: 8px;
+    width: calc(100% - 16px);
+  }
+  .live-lyrics.ll-cards,
+  .player-view.panel-open .live-lyrics.ll-cards {
+    left: 8px;
+    width: calc(100% - 16px);
+    bottom: 470px;
+  }
+  .right-panel {
+    top: 46px;
+    left: 8px;
+    right: 8px;
+    bottom: 236px;
+    width: auto;
+    z-index: 13;
+  }
+  .player-view.rpanel-open .music-main {
+    right: 8px;
+  }
+  /* A panel is a screen of its own on a phone: what's behind it steps aside. */
+  .player-view:is(.rpanel-open, .panel-open) > :is(.now-video, .now-image, .stage, .live-lyrics, .music-main) {
+    display: none;
+  }
+  .right-panel,
+  .queue-panel {
+    background: rgba(14, 15, 20, 0.92);
+  }
+  .player-view.rpanel-open .stage {
+    right: 0;
+  }
+  .edge-handle,
+  .edge-bridge {
+    display: none;
+  }
+  .panel-open-btn.right.phone-only {
+    display: grid !important;
+  }
+  .panel-open-btn.right {
+    display: grid;
+    top: 48px;
+    right: 8px;
+    width: 36px;
+    height: 36px;
+  }
+  .nv-frame {
+    min-width: 0;
+    width: 100%;
+  }
+  .ni-video {
+    width: 200px;
+    height: 200px;
+  }
+  .ll-cur {
+    font-size: 22px;
+  }
+  .ll-image .ll-cur {
+    font-size: 28px;
+  }
+  .song-row .grip,
+  .song-row .like {
+    display: none; /* more room for the title; Like is in the ⋯ menu */
+  }
+  .quick-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .quick b {
+    font-size: 12px;
+  }
+  .pl-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .pl-art {
+    width: 160px;
+    height: 160px;
+  }
+  .pl-meta h1 {
+    font-size: 32px;
+  }
+}
+
+.panel-video {
+  flex: none;
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.panel-video-slot {
+  width: 100%;
+  height: 200px; /* YouTube's minimum embed size is 200x200 */
+  border-radius: 10px;
+}
+.check-row {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  cursor: pointer;
+}
+.check-row input {
+  accent-color: var(--accent);
+}
+.import-tabs {
+  margin: 0 0 14px;
+}
+.drop-zone {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  margin-top: 10px;
+  border-radius: 12px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.25);
+  color: rgba(255, 255, 255, 0.75);
+  text-align: center;
+  cursor: pointer;
+}
+.drop-zone:hover {
+  border-color: var(--accent-2);
+  color: #fff;
+}
+.spotify-form textarea {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font: inherit;
+  resize: vertical;
+}
+.spotify-form label + label {
+  margin-top: 12px;
+}
