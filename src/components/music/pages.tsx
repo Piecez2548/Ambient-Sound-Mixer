@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, Download, FolderOpen, Heart, Music, Pencil, Search, Shuffle, Trash2 } from 'lucide-react';
 import { audiusSearch, audiusTrending } from '../../lib/audius';
 import { artistTracks, MusicError, youtubeChart, youtubeSearch } from '../../lib/music';
+import { readStats, topArtists, topSongs } from '../../lib/stats';
 import type { Player, Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
 import { ArtistName, Card, Cover, LikedArt, Mosaic, PlayGlyph, SongRow, useText } from './common';
@@ -80,6 +81,7 @@ export function HomePage({ player, library, open }: PageProps) {
         ))}
       </div>
       {row(x.recent, player.history)}
+      <MonthStats player={player} open={open} />
       {row(x.chart, chart, x.chartNote)}
       {chart === null && <p className="hint">{x.loadingStart}</p>}
       {row(x.audiusTrending, trending)}
@@ -104,6 +106,63 @@ export function HomePage({ player, library, open }: PageProps) {
       )}
       <p className="hint fine">{x.ytNote}</p>
     </div>
+  );
+}
+
+// ---------- Your month in music (lib/stats) ----------
+function MonthStats({ player, open }: { player: Player; open: (v: View) => void }) {
+  const x = useText();
+  const s = readStats();
+  const songs = topSongs(s, 6);
+  const artists = topArtists(s, 6);
+  const h = Math.floor(s.seconds / 3600);
+  const m = Math.floor((s.seconds % 3600) / 60);
+  return (
+    <section className="home-row month-stats">
+      <header>
+        <h3>{x.stats}</h3>
+        {s.plays > 0 && (
+          <span className="ms-totals">
+            {x.statsPlays.replace('{n}', String(s.plays))} · {x.statsTime.replace('{h}', String(h)).replace('{m}', String(m))}
+          </span>
+        )}
+      </header>
+      {s.plays === 0 ? (
+        <p className="hint">{x.statsEmpty}</p>
+      ) : (
+        <div className="ms-grid">
+          <div>
+            <h4>{x.statsTopSongs}</h4>
+            <ol className="ms-songs">
+              {songs.map((song, i) => (
+                <li key={`${song.title}|${song.artist}`}>
+                  <button onClick={() => player.playTrack(song.track)}>
+                    <span className="ms-rank">{i + 1}</span>
+                    <Cover track={song.track} className="thumb" />
+                    <span className="track-text">
+                      <b>{song.title}</b>
+                      <small>{song.artist}</small>
+                    </span>
+                    <span className="ms-count">{x.statsTimes.replace('{n}', String(song.count))}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div>
+            <h4>{x.statsTopArtists}</h4>
+            <div className="ms-artists">
+              {artists.map((a) => (
+                <button key={a.name} onClick={() => open({ kind: 'artist', name: a.name })}>
+                  <b>{a.name}</b>
+                  <small>{x.statsTimes.replace('{n}', String(a.count))}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

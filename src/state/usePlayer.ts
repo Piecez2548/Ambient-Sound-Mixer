@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { resolveLookup, similarTracks, songKey } from '../lib/music';
+import { resolveLookup, similarTracks, songKey, songRadio } from '../lib/music';
+import { addListening, playedToday, recordPlay } from '../lib/stats';
 import { getPlayer, revealForPlay, setVideoEvents, setVideoPlaying, showVideo } from '../lib/videoHost';
 import { indexAfterMove, moveItem, nextIndex } from './queue';
 import { usePersistentState } from '../lib/storage';
@@ -160,9 +161,10 @@ export function usePlayer() {
       if (fetchingMore.current) return;
       fetchingMore.current = true;
       setResolving(true);
-      const skip = new Set(
-        [...q, ...h].flatMap((t) => [t.id, `title:${songKey(t.title)}`, ...(t.videoId ? [`yt:${t.videoId}`] : [])]),
-      );
+      const skip = new Set([
+        ...[...q, ...h].flatMap((t) => [t.id, `title:${songKey(t.title)}`, ...(t.videoId ? [`yt:${t.videoId}`] : [])]),
+        ...[...playedToday()].map((k) => `play:${k}`), // not a song you've already heard today
+      ]);
       void similarTracks(last, skip)
         .then((more) => {
           if (!more.length) return setPlaying(false);
@@ -303,6 +305,23 @@ export function usePlayer() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+
+  // Listening stats (lib/stats): a song counts as played after 30 s of playing, and listening
+  // time adds up every 30 s after that. Counted per song (switching its video doesn't recount).
+  const listened = useRef({ id: '', secs: 0 });
+  useEffect(() => {
+    if (!playing || !current || current.query) return;
+    const track = current;
+    const id = window.setInterval(() => {
+      const l = listened.current;
+      if (l.id !== track.id) listened.current = { id: track.id, secs: 0 };
+      const n = ++listened.current.secs;
+      if (n === 30) recordPlay(track, 30);
+      else if (n > 30 && n % 30 === 0) addListening(30);
+    }, 1000);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, current?.id, current?.query]);
 
   // "Recently played": songs that actually started playing.
   useEffect(() => {
@@ -520,6 +539,21 @@ export function usePlayer() {
 
   const clearLiked = useCallback(() => setLikedTracks([]), []);
 
+  /** Song radio: play `seed` now, then fill the queue with songs like it (lib/music songRadio). */
+  const startRadio = useCallback(async (seed: Track) => {
+    setQueue([seed]);
+    setIndex(0);
+    setPlaying(true);
+    const skip = new Set([...stateRef.current.history.map((t) => t.id), ...[...playedToday()].map((k) => `play:${k}`)]);
+    try {
+      const list = await songRadio(seed, skip);
+      // Keep the playing copy (it may have been matched to its video meanwhile).
+      setQueue((q) => (q[0]?.id === seed.id ? [q[0], ...list.slice(1).filter((t) => t.id !== seed.id)] : q));
+    } catch {
+      /* offline or out of quota: the song plays on its own, Autoplay may add more later */
+    }
+  }, []);
+
   /**
    * Play another video of the same song, from `startAt` seconds: the audio version while lyrics
    * show (it matches their timing), or back to the music video. `mv` is the music video to return to.
@@ -547,10 +581,10 @@ export function usePlayer() {
   return useMemo(
     () => ({
       queue, index, current, playing, setPlaying, clock, duration, volume, setVolume, repeat, cycleRepeat,
-      liked, likedTracks, toggleLike, addLiked, clearLiked, swapVideo, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
+      liked, likedTracks, toggleLike, addLiked, clearLiked, swapVideo, startRadio, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
       removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay, sleep, setSleep,
     }),
-    [queue, index, current, playing, clock, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, addLiked, clearLiked, swapVideo, history, resolving,
+    [queue, index, current, playing, clock, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, addLiked, clearLiked, swapVideo, startRadio, history, resolving,
       next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat, autoplay,
       sleep],
   );

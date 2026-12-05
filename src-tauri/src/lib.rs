@@ -406,7 +406,7 @@ fn set_mini(app: AppHandle, state: State<Shared>, on: bool) {
             }
         }
         let _ = w.unmaximize();
-        let _ = w.set_min_size(Some(LogicalSize::new(MINI.0 * 0.75, MINI.1)));
+        let _ = w.set_min_size(Some(LogicalSize::new(MINI.0, MINI.1)));
         let _ = w.set_size(LogicalSize::new(MINI.0, MINI.1));
         if let Ok(Some(m)) = w.current_monitor() {
             let scale = m.scale_factor();
@@ -437,7 +437,9 @@ fn set_mini(app: AppHandle, state: State<Shared>, on: bool) {
     }
 }
 /// Mini player window size (logical pixels).
-const MINI: (f64, f64) = (480.0, 124.0);
+/// A card: the video on top at 356 × 200 (YouTube's player must be at least 200 px each way),
+/// the song and the buttons below.
+const MINI: (f64, f64) = (380.0, 290.0);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

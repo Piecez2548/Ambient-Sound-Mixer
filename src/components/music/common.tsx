@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { primaryArtist } from '../../lib/music';
-import { Check, GripVertical, Heart, ListEnd, ListPlus, ListStart, MoreHorizontal, Music, Plus, Trash2 } from 'lucide-react';
+import { Check, GripVertical, Heart, ListEnd, ListPlus, ListStart, MoreHorizontal, Music, Plus, Radio, Trash2 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { Player, Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
@@ -17,6 +17,9 @@ const EN = {
   subsTiming: 'Subtitle timing (this video)', subsEarlier: 'Lyrics earlier ( [ )', subsLater: 'Lyrics later ( ] )',
   subsAuto: 'Auto', subsAutoNote: 'Back to the automatic timing (allows for a music video’s intro)', secShort: 's',
   pinPanel: 'Keep open',
+  radio: 'Song radio', radioNote: 'Play this song, then more like it',
+  stats: 'Your month in music', statsPlays: '{n} plays', statsTime: '{h} h {m} min listened', statsTopSongs: 'Most played', statsTopArtists: 'Top artists',
+  statsTimes: '{n}×', statsEmpty: 'Listen to a few songs and your month in music shows up here.',
   customize: 'Customize', hideCustomize: 'Hide Customize', subsNote: 'Lyrics on Now Playing, in time with the song',
   bgNoteAuto: 'No picture yet: the colours of the song playing show instead.',
   bgNoteOwn: 'Your picture fills the background. Remove it to use the song’s colours.',
@@ -78,6 +81,9 @@ const TH: Text = {
   subsTiming: 'เลื่อนเวลาซับ (วิดีโอนี้)', subsEarlier: 'ซับขึ้นเร็วขึ้น ( [ )', subsLater: 'ซับขึ้นช้าลง ( ] )',
   subsAuto: 'อัตโนมัติ', subsAutoNote: 'กลับไปใช้เวลาอัตโนมัติ (เผื่อช่วงเปิดของ MV)', secShort: 'วิ',
   pinPanel: 'ปักหมุดให้เปิดค้าง',
+  radio: 'วิทยุจากเพลงนี้', radioNote: 'เล่นเพลงนี้ แล้วต่อด้วยเพลงแนวเดียวกัน',
+  stats: 'สรุปการฟังเดือนนี้', statsPlays: 'ฟัง {n} ครั้ง', statsTime: 'ฟังไป {h} ชม. {m} นาที', statsTopSongs: 'เพลงที่ฟังบ่อย', statsTopArtists: 'ศิลปินที่ฟังบ่อย',
+  statsTimes: '{n} ครั้ง', statsEmpty: 'ฟังเพลงสักหน่อย แล้วสรุปการฟังของเดือนนี้จะมาอยู่ตรงนี้',
   customize: 'ปรับแต่ง', hideCustomize: 'ซ่อนแถบปรับแต่ง', subsNote: 'เนื้อเพลงขึ้นตามจังหวะเพลงในหน้ากำลังเล่น',
   bgNoteAuto: 'ยังไม่ได้เลือกรูป: ตอนนี้ใช้สีจากเพลงที่กำลังเล่น',
   bgNoteOwn: 'ใช้รูปของคุณเป็นพื้นหลัง ลบรูปเพื่อกลับไปใช้สีจากเพลง',
@@ -244,6 +250,9 @@ export function SongMenu({
           </button>
           <button role="menuitem" onClick={() => (player.addToQueue([track]), done())}>
             <ListEnd size={15} /> {x.addQueue}
+          </button>
+          <button role="menuitem" onClick={() => (void player.startRadio(track), done())} title={x.radioNote}>
+            <Radio size={15} /> {x.radio}
           </button>
           <button role="menuitem" onClick={() => setSub((s) => !s)} aria-expanded={sub}>
             <ListPlus size={15} /> {x.addPlaylist}

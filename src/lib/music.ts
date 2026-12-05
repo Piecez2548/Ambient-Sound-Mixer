@@ -190,14 +190,23 @@ export async function artistTracks(name: string): Promise<Track[]> {
  * Autoplay: when the queue runs out, more songs like the last one. Songs by the same artist
  * (one cached search) mixed with what's popular in Thailand, minus songs already heard.
  */
-export async function similarTracks(last: Track, skip: Set<string>): Promise<Track[]> {
-  const fresh = (list: Track[]) => list.filter((t) => songLength(t) && !skip.has(t.id) && !(t.videoId && skip.has(`yt:${t.videoId}`)));
+export async function similarTracks(last: Track, skip: Set<string>, max = 10): Promise<Track[]> {
+  // Skipped: songs in the queue or recently heard (by id, video or title), and songs already
+  // played today (`play:<title>|<artist>` keys, from lib/stats).
+  const fresh = (list: Track[]) =>
+    list.filter(
+      (t) =>
+        songLength(t) &&
+        !skip.has(t.id) &&
+        !(t.videoId && skip.has(`yt:${t.videoId}`)) &&
+        !skip.has(`play:${songKey(t.title)}|${songKey(primaryArtist(t.artist))}`),
+    );
   const name = primaryArtist(last.artist);
   const [byArtist, chart] = await Promise.all([
     name && name !== '—' ? artistTracks(name).catch(() => [] as Track[]) : Promise.resolve([] as Track[]),
     youtubeChart('TH').catch(() => [] as Track[]),
   ]);
-  const a = fresh(byArtist).slice(0, 5);
+  const a = fresh(byArtist).slice(0, Math.ceil(max / 2));
   const c = fresh(chart).filter((t) => !a.some((x) => x.id === t.id));
   // Chart songs in a random order, so Autoplay doesn't always start with the same ones.
   for (let i = c.length - 1; i > 0; i--) {
@@ -211,7 +220,16 @@ export async function similarTracks(last: Track, skip: Set<string>): Promise<Tra
   }
   // Not a song that was just played under another video either.
   const heard = new Set([...skip].filter((k) => k.startsWith('title:')));
-  return uniqueSongs(mixed.filter((t) => !heard.has(`title:${squash(t.title)}`))).slice(0, 10);
+  return uniqueSongs(mixed.filter((t) => !heard.has(`title:${squash(t.title)}`))).slice(0, max);
+}
+
+/**
+ * Song radio: a queue built from one song — that song first, then up to 25 more like it (the same
+ * artist mixed with what's popular), skipping what's in `skip`. Autoplay keeps it going after.
+ */
+export async function songRadio(seed: Track, skip: Set<string>): Promise<Track[]> {
+  const more = await similarTracks(seed, new Set([...skip, seed.id, ...(seed.videoId ? [`yt:${seed.videoId}`] : [])]), 25);
+  return [seed, ...more];
 }
 
 // ---------- the audio version of a music video ----------
