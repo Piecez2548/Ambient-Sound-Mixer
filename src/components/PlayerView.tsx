@@ -98,33 +98,26 @@ function usePeek() {
 }
 
 // ---------- the parts that follow the playback position (the rest doesn't redraw with it) ----------
-/** Under the song in Now Playing: elapsed time, a bar to drag, and the song's length. */
-function NowProgress({ player, total }: { player: Player; total: number }) {
-  const time = usePlayerTime(player);
-  return (
-    <div className="now-progress">
-      <span>{fmt(time)}</span>
-      <SeekBar player={player} total={total} className="seek now-seek" />
-      <span>{fmt(total)}</span>
-    </div>
-  );
-}
-
-function SeekBar({ player, total, className = 'seek' }: { player: Player; total: number; className?: string }) {
+/** The bar along the top of the player bar: a coloured fill that runs with the song, and drag to seek. */
+function SeekBar({ player, total }: { player: Player; total: number }) {
   const time = usePlayerTime(player);
   const pct = total ? Math.min(100, (time / total) * 100) : 0;
   return (
-    <input
-      className={className}
-      type="range"
-      min={0}
-      max={Math.max(total, 1)}
-      step={0.5}
-      value={Math.min(time, total)}
-      onChange={(e) => player.seek(Number(e.target.value))}
-      style={{ ['--p' as string]: `${pct}%` }}
-      aria-label="Seek"
-    />
+    <>
+      <div className={`seek-track${player.playing ? ' on' : ''}`} aria-hidden>
+        <i style={{ width: `${pct}%` }} />
+      </div>
+      <input
+        className="seek"
+        type="range"
+        min={0}
+        max={Math.max(total, 1)}
+        step={0.5}
+        value={Math.min(time, total)}
+        onChange={(e) => player.seek(Number(e.target.value))}
+        aria-label="Seek"
+      />
+    </>
   );
 }
 function ProgressFill({ player, total }: { player: Player; total: number }) {
@@ -482,7 +475,6 @@ export function PlayerView({ player }: { player: Player }) {
                   <div className="nv-info">
                     <b>{current.title}</b>
                     <em>{current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />}</em>
-                    <NowProgress player={player} total={total} />
                     <button className="pill-btn nv-full-btn" onClick={() => setMvFull(true)}>
                       <Maximize size={14} /> {x.mvFull}
                     </button>
@@ -504,7 +496,6 @@ export function PlayerView({ player }: { player: Player }) {
               <span className="ni-text">
                 <b>{player.resolving ? x.finding : current.title}</b>
                 <em>{current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />}</em>
-                <NowProgress player={player} total={total} />
               </span>
             </div>
           )}
