@@ -4,7 +4,7 @@ import type { Lyrics } from '../../lib/lyrics';
 import { useLyricOffset, useLyrics } from './LiveLyrics';
 import { lookupTrack, MusicError, parsePlaylistCsv, parseSongList, spotifyImport, youtubePlaylist } from '../../lib/music';
 import { registerSlot } from '../../lib/videoHost';
-import type { Player, Track } from '../../state/usePlayer';
+import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
 import { ArtistName, Cover, LikedArt, Mosaic, SongRow, useText } from './common';
 import type { View } from './pages';
@@ -446,12 +446,13 @@ export function NowPlayingOverlay({ player, library, onClose }: { player: Player
   const found = useLyrics(t);
   const lyrics: Lyrics | null | 'loading' = found === undefined ? 'loading' : found;
   const shift = useLyricOffset(t);
+  const time = usePlayerTime(player);
 
   // The synced line being sung, kept in view.
   const lineRefs = useRef<(HTMLParagraphElement | null)[]>([]);
   const synced = lyrics && lyrics !== 'loading' ? lyrics.synced : null;
   let active = -1;
-  if (synced) for (let i = 0; i < synced.length && synced[i].at <= player.time - shift + 0.6; i++) active = i;
+  if (synced) for (let i = 0; i < synced.length && synced[i].at <= time - shift + 0.6; i++) active = i;
   useEffect(() => {
     if (active >= 0) lineRefs.current[active]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [active]);

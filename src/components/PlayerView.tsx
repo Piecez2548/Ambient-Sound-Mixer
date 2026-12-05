@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   Captions, Clapperboard, GalleryHorizontal, Minimize, PanelRightClose, PanelRightOpen, Trash2, Heart, House, Image as ImageIcon, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Pin, Pause, Play, Repeat, Repeat1, Search, Shuffle,
   SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
 import { youtubeChart } from '../lib/music';
-import type { Player, Track } from '../state/usePlayer';
+import { usePlayerTime, type Player, type Track } from '../state/usePlayer';
 import { useLibrary } from '../state/useLibrary';
 import { ArtistName, Cover, fmt, gradient, OpenArtist, useText } from './music/common';
 import { ArtistPage, HomePage, PlaylistPage, SearchPage, type View } from './music/pages';
 import { Modal } from './Modal';
 import { LibraryPanel, NowPlayingOverlay, ImportDialog, VideoSlot } from './music/panels';
-import { LiveLyrics, lyricOffset, setLyricOffset, useLyricOffset } from './music/LiveLyrics';
+import { LiveLyrics } from './music/LiveLyrics';
+import { followSlots, setYouTubeCaptions } from '../lib/videoHost';
 import { CropImage } from './music/CropImage';
 
 const readLS = (k: string) => {
@@ -96,6 +97,37 @@ function usePeek() {
   return { peek, leaving, open, stay, close, reset };
 }
 
+// ---------- the parts that follow the playback position (the rest doesn't redraw with it) ----------
+function SeekBar({ player, total }: { player: Player; total: number }) {
+  const time = usePlayerTime(player);
+  const pct = total ? Math.min(100, (time / total) * 100) : 0;
+  return (
+    <input
+      className="seek"
+      type="range"
+      min={0}
+      max={Math.max(total, 1)}
+      step={0.5}
+      value={Math.min(time, total)}
+      onChange={(e) => player.seek(Number(e.target.value))}
+      style={{ ['--p' as string]: `${pct}%` }}
+      aria-label="Seek"
+    />
+  );
+}
+function ProgressFill({ player, total }: { player: Player; total: number }) {
+  const time = usePlayerTime(player);
+  return <i style={{ width: `${total ? Math.min(100, (time / total) * 100) : 0}%` }} />;
+}
+function TimeText({ player, total }: { player: Player; total: number }) {
+  const time = usePlayerTime(player);
+  return (
+    <>
+      {fmt(time)} / {fmt(total)}
+    </>
+  );
+}
+
 const PHONE = '(max-width: 700px)';
 function useMedia(query: string) {
   const [on, setOn] = useState(() => matchMedia(query).matches);
@@ -127,7 +159,6 @@ export function PlayerView({ player }: { player: Player }) {
     const s = readLS('asm:player:nowStyle');
     return s === 'video' || s === 'image' ? s : 'cards';
   });
-  const lyricsShift = useLyricOffset(current);
   // Lyrics as subtitles on Now Playing (on unless turned off).
   const [subs, setSubs] = useState(() => readLS('asm:player:subs') !== 'off');
   const toggleSubs = () => {
@@ -153,6 +184,8 @@ export function PlayerView({ player }: { player: Player }) {
     };
   }, []);
   const mvFull = mvFullState && view.kind === 'now' && nowStyle === 'video';
+  // While our lyrics are on screen, YouTube's own captions would be a second, different set.
+  useEffect(() => setYouTubeCaptions(!(subs && view.kind === 'now')), [subs, view.kind]);
   // Mute remembers the volume to go back to.
   const unmuteTo = useRef(50);
   const toggleMute = () => {
@@ -238,16 +271,14 @@ export function PlayerView({ player }: { player: Player }) {
       if (ctrl && e.key === 'ArrowRight') p.next();
       else if (ctrl && e.key === 'ArrowLeft') p.prev();
       else if (ctrl) done = false;
-      else if (e.key === 'ArrowRight') p.seek(Math.min(p.time + 5, (p.duration || cur?.duration || 0) - 1));
-      else if (e.key === 'ArrowLeft') p.seek(Math.max(p.time - 5, 0));
+      else if (e.key === 'ArrowRight') p.seek(Math.min(p.clock.get() + 5, (p.duration || cur?.duration || 0) - 1));
+      else if (e.key === 'ArrowLeft') p.seek(Math.max(p.clock.get() - 5, 0));
       else if (e.key === 'ArrowUp') p.setVolume(Math.min(100, p.volume + 5));
       else if (e.key === 'ArrowDown') p.setVolume(Math.max(0, p.volume - 5));
       // Letters by physical key (e.code), so they work with the Thai keyboard layout too.
       else if (e.code === 'KeyL' && cur) p.toggleLike(cur);
       else if (e.code === 'KeyR') p.cycleRepeat();
       // [ and ]: lyrics half a second earlier / later (for music videos timed differently).
-      else if (e.code === 'BracketLeft' && cur) setLyricOffset(cur, lyricOffset(cur) - 0.5);
-      else if (e.code === 'BracketRight' && cur) setLyricOffset(cur, lyricOffset(cur) + 0.5);
       else if (e.code === 'Slash' && e.shiftKey) setKeysHelp(true);
       else if (e.code === 'Slash') open({ kind: 'search' });
       else done = false;
@@ -315,13 +346,15 @@ export function PlayerView({ player }: { player: Player }) {
   const ownBg = nowStyle === 'image' ? bg : null;
   const bgImage = ownBg ?? current?.cover ?? null;
   const total = player.duration || current?.duration || 0;
-  const pct = total ? Math.min(100, (player.time / total) * 100) : 0;
   const liked = !!current && player.liked.includes(current.id);
   const nav: { v: View; label: string; icon: typeof House }[] = [
     { v: { kind: 'now' }, label: x.now, icon: Disc3 },
     { v: { kind: 'home' }, label: x.home, icon: House },
     { v: { kind: 'search' }, label: x.search, icon: Search },
   ];
+
+  // Layout changes that move the video's place without an animation: tell the video layer.
+  useLayoutEffect(() => followSlots(500), [panel, menu, view.kind, nowStyle, mvFull, np, mini, index]);
 
   return (
     <OpenArtist.Provider value={openArtist}>
@@ -449,7 +482,7 @@ export function PlayerView({ player }: { player: Player }) {
                         <b>{track.title}</b>
                         <em>{track.artist}</em>
                         <span className="slide-progress">
-                          <i style={{ width: `${pct}%` }} />
+                          <ProgressFill player={player} total={total} />
                         </span>
                       </span>
                     ) : (
@@ -511,23 +544,6 @@ export function PlayerView({ player }: { player: Player }) {
 
             <section>
               <Toggle on={subs} onChange={toggleSubs} icon={Captions} label={x.subs} note={x.subsNote} />
-              {subs && current && (
-                <div className="rp-offset">
-                  <span>{x.subsTiming}</span>
-                  <div className="rp-chips">
-                    <button onClick={() => setLyricOffset(current, lyricsShift - 0.5)} title={x.subsEarlier} aria-label={x.subsEarlier}>
-                      −0.5
-                    </button>
-                    <b>{`${lyricsShift > 0 ? '+' : ''}${lyricsShift.toFixed(1)} ${x.secShort}`}</b>
-                    <button onClick={() => setLyricOffset(current, lyricsShift + 0.5)} title={x.subsLater} aria-label={x.subsLater}>
-                      +0.5
-                    </button>
-                    <button onClick={() => setLyricOffset(current, null)} title={x.subsAutoNote}>
-                      {x.subsAuto}
-                    </button>
-                  </div>
-                </div>
-              )}
               <Toggle
                 on={player.autoplay}
                 onChange={() => player.setAutoplay(!player.autoplay)}
@@ -553,17 +569,6 @@ export function PlayerView({ player }: { player: Player }) {
               <p className="rp-note">{bg ? x.bgNoteOwn : x.bgNoteAuto}</p>
             </section>
             )}
-
-            <section title={x.fadeNote}>
-              <h3>{x.fade}</h3>
-              <div className="rp-chips">
-                {[0, 3, 6, 10].map((n) => (
-                  <button key={n} className={player.fade === n ? 'on' : ''} onClick={() => player.setFade(n)}>
-                    {n ? x.sec.replace('{n}', String(n)) : x.off}
-                  </button>
-                ))}
-              </div>
-            </section>
 
             <section>
               <h3>
@@ -627,17 +632,7 @@ export function PlayerView({ player }: { player: Player }) {
 
       <footer className="player-bar">
         <div className="seek-wrap">
-          <input
-            className="seek"
-            type="range"
-            min={0}
-            max={Math.max(total, 1)}
-            step={0.5}
-            value={Math.min(player.time, total)}
-            onChange={(e) => player.seek(Number(e.target.value))}
-            style={{ ['--p' as string]: `${pct}%` }}
-            aria-label="Seek"
-          />
+          <SeekBar player={player} total={total} />
         </div>
         <div className="bar-now" role="button" tabIndex={0} onClick={() => current && setNp(true)} title={x.nowPlayingView}>
           <Cover track={current ?? undefined} className="thumb" />
@@ -712,7 +707,7 @@ export function PlayerView({ player }: { player: Player }) {
             <Maximize size={16} />
           </button>
           <span className="time">
-            {fmt(player.time)} / {fmt(total)}
+            <TimeText player={player} total={total} />
           </span>
         </div>
       </footer>
@@ -759,7 +754,7 @@ export function PlayerView({ player }: { player: Player }) {
               </button>
             </div>
             <span className="mini-progress">
-              <i style={{ width: `${pct}%` }} />
+              <ProgressFill player={player} total={total} />
             </span>
           </div>
         </div>

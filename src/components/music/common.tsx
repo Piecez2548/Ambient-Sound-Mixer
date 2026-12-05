@@ -34,7 +34,7 @@ const EN = {
   shortcuts: 'Keyboard shortcuts',
   keys: [
     ['Space', 'Play / pause'], ['Ctrl + →', 'Next song'], ['Ctrl + ←', 'Previous song'], ['→ / ←', 'Forward / back 5 seconds'],
-    ['↑ / ↓', 'Volume up / down'], ['L', 'Like the song'], ['R', 'Repeat mode'], ['[ / ]', 'Subtitles earlier / later'], ['/', 'Search'], ['?', 'This list'],
+    ['↑ / ↓', 'Volume up / down'], ['L', 'Like the song'], ['R', 'Repeat mode'], ['/', 'Search'], ['?', 'This list'],
   ] as [string, string][],
   chart: 'Popular in Thailand', chartNote: 'Top music videos on YouTube in Thailand', audiusTrending: 'Trending on Audius',
   yourPlaylists: 'Your playlists', greeting: ['Good morning', 'Good afternoon', 'Good evening'],
@@ -94,7 +94,7 @@ const TH: Text = {
   shortcuts: 'ปุ่มลัด',
   keys: [
     ['Space', 'เล่น / หยุด'], ['Ctrl + →', 'เพลงถัดไป'], ['Ctrl + ←', 'เพลงก่อนหน้า'], ['→ / ←', 'เดินหน้า / ถอยหลัง 5 วินาที'],
-    ['↑ / ↓', 'เพิ่ม / ลดเสียง'], ['L', 'ถูกใจเพลงนี้'], ['R', 'โหมดเล่นซ้ำ'], ['[ / ]', 'ซับเร็วขึ้น / ช้าลง'], ['/', 'ค้นหา'], ['?', 'ดูรายการนี้'],
+    ['↑ / ↓', 'เพิ่ม / ลดเสียง'], ['L', 'ถูกใจเพลงนี้'], ['R', 'โหมดเล่นซ้ำ'], ['/', 'ค้นหา'], ['?', 'ดูรายการนี้'],
   ],
   chart: 'ยอดนิยมในไทย', chartNote: 'มิวสิกวิดีโอยอดนิยมบน YouTube ในประเทศไทย', audiusTrending: 'มาแรงบน Audius',
   yourPlaylists: 'เพลย์ลิสต์ของคุณ', greeting: ['สวัสดีตอนเช้า', 'สวัสดีตอนบ่าย', 'สวัสดีตอนเย็น'],
@@ -313,9 +313,11 @@ export function SongRow({
         onDragStart: (e: DragEvent) => {
           dragFrom = drag.index;
           e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(drag.index)); // some engines won't drag without data
         },
         onDragOver: (e: DragEvent) => {
           e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
           setOver(true);
         },
         onDragLeave: () => setOver(false),

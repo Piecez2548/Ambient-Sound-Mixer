@@ -129,6 +129,9 @@ fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> 
         // One bar like the Electron app: the UI's title bar has its own window buttons.
         .decorations(false)
         .shadow(true)
+        // Let the page handle drag and drop itself (reordering the queue and playlists, dropping
+        // a CSV file). Tauri's own handler, for files dropped on the window, blocked all of it.
+        .disable_drag_drop_handler()
         .background_color(tauri::window::Color(10, 11, 16, 255))
         // Keep playing while hidden/minimised, and let the alarm start audio without a click.
         .additional_browser_args(

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { findLyrics, type Lyrics } from '../../lib/lyrics';
 import { plainTitle } from '../../lib/music';
-import type { Player, Track } from '../../state/usePlayer';
+import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
 
 /** The current song's lyrics from LRCLIB (null: none found; undefined: still looking). */
 export function useLyrics(track: Track | null) {
@@ -31,8 +31,9 @@ export function useLyrics(track: Track | null) {
  * change on the beat rather than up to half a second late.
  */
 function useSmoothTime(player: Player) {
-  const base = useRef({ t: player.time, at: performance.now() });
-  if (base.current.t !== player.time) base.current = { t: player.time, at: performance.now() };
+  const now = usePlayerTime(player);
+  const base = useRef({ t: now, at: performance.now() });
+  if (base.current.t !== now) base.current = { t: now, at: performance.now() };
   const [, tick] = useState(0);
   useEffect(() => {
     if (!player.playing) return;
@@ -40,7 +41,7 @@ function useSmoothTime(player: Player) {
     return () => window.clearInterval(id);
   }, [player.playing]);
   // At most a second ahead of the last report (if the video stalls, the lyrics wait too).
-  return player.playing ? base.current.t + Math.min(1, (performance.now() - base.current.at) / 1000) : player.time;
+  return player.playing ? base.current.t + Math.min(1, (performance.now() - base.current.at) / 1000) : now;
 }
 
 /** Seconds a line shows before its time. */
@@ -53,32 +54,11 @@ const LEAD = 0.6;
 // the Customize panel); that's remembered per video.
 const listeners = new Set<() => void>();
 const autoOffsets = new Map<string, number>();
-const offsetKey = (track: Track) => `asm:lyrics:offset:${track.videoId ?? track.id}`;
 
-function storedOffset(track: Track): number | null {
-  try {
-    const v = localStorage.getItem(offsetKey(track));
-    return v === null ? null : Number(v);
-  } catch {
-    return null;
-  }
-}
-
-/** The shift applied to this song's lyrics (seconds; positive = later). */
+/** The shift applied to this song's lyrics (seconds; positive = later). Always automatic. */
 export function lyricOffset(track: Track | null) {
   if (!track) return 0;
-  return storedOffset(track) ?? autoOffsets.get(track.videoId ?? track.id) ?? 0;
-}
-
-/** Nudge (or reset, with `to: 0`… or the automatic guess with `to: null`) this song's lyrics timing. */
-export function setLyricOffset(track: Track, to: number | null) {
-  try {
-    if (to === null) localStorage.removeItem(offsetKey(track));
-    else localStorage.setItem(offsetKey(track), String(Math.round(to * 100) / 100));
-  } catch {
-    /* storage blocked: lasts this session only */
-  }
-  listeners.forEach((f) => f());
+  return autoOffsets.get(track.videoId ?? track.id) ?? 0;
 }
 
 /** Re-renders when any song's lyrics timing changes. */

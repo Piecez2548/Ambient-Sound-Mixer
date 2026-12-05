@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { resolveLookup, similarTracks, songKey } from '../lib/music';
 import { getPlayer, setVideoEvents, setVideoPlaying, showVideo } from '../lib/videoHost';
 import { indexAfterMove, moveItem, nextIndex } from './queue';
@@ -42,6 +42,9 @@ const write = (key: string, value: unknown) => {
     /* storage may be unavailable */
   }
 };
+/** Seconds of fade at the start and the end of each song. */
+const FADE_IN = 1.5;
+const FADE_OUT = 4;
 const keepable = (t: Track) => !t.url.startsWith('blob:');
 const keepTracks = (list: Track[]) => list.filter(keepable);
 const YT_ENDED = 0;
@@ -58,7 +61,26 @@ export function usePlayer() {
   const [queue, setQueue] = useState<Track[]>(() => read<Track[]>('asm:player:queue', []));
   const [index, setIndex] = useState(() => read('asm:player:index', 0));
   const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(0);
+  // The playback position changes twice a second. It lives outside React state (in a small store
+  // that only the seek bar, the time and the lyrics listen to), so the whole player view, long
+  // song lists included, doesn't re-render every half second.
+  const clock = useMemo(() => {
+    let t = 0;
+    const subs = new Set<() => void>();
+    return {
+      get: () => t,
+      set: (v: number) => {
+        if (v === t) return;
+        t = v;
+        subs.forEach((f) => f());
+      },
+      subscribe: (f: () => void) => {
+        subs.add(f);
+        return () => void subs.delete(f);
+      },
+    };
+  }, []);
+  const setTime = clock.set;
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(() => read('asm:player:volume', 80));
   const [repeat, setRepeat] = useState<Repeat>(() => read<Repeat>('asm:player:repeat', 'all'));
@@ -69,11 +91,10 @@ export function usePlayer() {
   // Autoplay: when the queue runs out, keep going with similar songs (on by default, as in Spotify).
   const [autoplay, setAutoplay] = useState(() => read('asm:player:autoplay', true));
   useEffect(() => write('asm:player:autoplay', autoplay), [autoplay]);
-  // Fade: seconds over which a song fades in at its start and out at its end (0 = off).
-  const [fade, setFade] = useState(() => read('asm:player:fade', 0));
-  useEffect(() => write('asm:player:fade', fade), [fade]);
+  // Fade: each song comes in quickly (FADE_IN) and goes out gently (FADE_OUT). Always on; a
+  // longer fade-in made the first notes too quiet, a short fade-out ended songs abruptly.
+  const fade = true;
   const fadeRef = useRef(fade);
-  fadeRef.current = fade;
   // Sleep timer: stop at a time, or when the current song ends.
   const [sleep, setSleep] = useState<{ until: number } | 'end' | null>(null);
   const sleepRef = useRef(sleep);
@@ -164,13 +185,13 @@ export function usePlayer() {
 
   const isVideo = Boolean(current?.videoId);
   const prev = useCallback(() => {
-    if (time > 3) {
+    if (clock.get() > 3) {
       if (isVideo) void getPlayer().then((p) => p.seekTo(0, true));
       else if (audio.current) audio.current.currentTime = 0;
       setTime(0);
     } else setIndex((i) => (i > 0 ? i - 1 : Math.max(queue.length - 1, 0)));
     setPlaying(true); // like Next: pressing it plays
-  }, [queue.length, time, isVideo]);
+  }, [queue.length, isVideo, clock]);
 
   // ---------- Windows volume (desktop app) or the page's own volume (web) ----------
   const sys = (window as any).ambient?.getSystemVolume ? ((window as any).ambient as SystemVolumeApi) : null;
@@ -200,9 +221,8 @@ export function usePlayer() {
   levelRef.current = level;
   /** 0–1: how loud at time `t` of a `d`-second song with fading on (rises at the start, falls at the end). */
   const fadeAt = (t: number, d: number) => {
-    const f = fadeRef.current;
-    if (!f || !d || d < f * 3) return 1;
-    return Math.max(0, Math.min(1, t / f, (d - t) / f));
+    if (!fadeRef.current || !d || d < 30) return 1;
+    return Math.max(0, Math.min(1, t / FADE_IN, (d - t) / FADE_OUT));
   };
 
   // ---------- loading the current track ----------
@@ -487,14 +507,19 @@ export function usePlayer() {
 
   return useMemo(
     () => ({
-      queue, index, current, playing, setPlaying, time, duration, volume, setVolume, repeat, cycleRepeat,
+      queue, index, current, playing, setPlaying, clock, duration, volume, setVolume, repeat, cycleRepeat,
       liked, likedTracks, toggleLike, addLiked, clearLiked, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
-      removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay, fade, setFade, sleep, setSleep,
+      removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay, sleep, setSleep,
     }),
-    [queue, index, current, playing, time, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, addLiked, clearLiked, history, resolving,
+    [queue, index, current, playing, clock, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, addLiked, clearLiked, history, resolving,
       next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat, autoplay,
-      fade, sleep],
+      sleep],
   );
 }
 
 export type Player = ReturnType<typeof usePlayer>;
+
+/** The playback position, for the few things that show it (re-renders only them). */
+export function usePlayerTime(player: Pick<Player, 'clock'>) {
+  return useSyncExternalStore(player.clock.subscribe, player.clock.get);
+}
