@@ -447,6 +447,12 @@ export function PlayerView({ player }: { player: Player }) {
             <>
               <div className="nv-frame">
                 {current.videoId ? <VideoSlot className="nv-video" /> : <Cover track={current} className="nv-video" />}
+                {/* An imported song is matched to its YouTube video when it first plays. */}
+                {player.resolving && (
+                  <span className="nv-finding">
+                    <span className="spinner" aria-hidden="true" /> {x.finding}
+                  </span>
+                )}
                 {/* Full screen: the lyrics sit on the video, like a film's subtitles. */}
                 {mvFull && subs && <LiveLyrics player={player} className="ll-full" />}
               </div>
@@ -462,7 +468,7 @@ export function PlayerView({ player }: { player: Player }) {
               ) : (
                 <>
                   <div className="nv-info">
-                    <b>{player.resolving ? x.finding : current.title}</b>
+                    <b>{current.title}</b>
                     <em>{current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />}</em>
                     <button className="pill-btn nv-full-btn" onClick={() => setMvFull(true)}>
                       <Maximize size={14} /> {x.mvFull}
