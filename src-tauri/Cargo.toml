@@ -1,6 +1,6 @@
 [package]
 name = "ambient-sound-mixer"
-version = "0.9.11"
+version = "0.9.12"
 description = "Music player and ambient sound mixer"
 authors = ["Piecez2548"]
 edition = "2021"
