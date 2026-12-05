@@ -183,7 +183,7 @@ export function usePlayer() {
       // Reload rather than seekTo(0): seeking a finished video reports "paused" and would stop.
       const id = currentIdRef.current;
       revealForPlay();
-      if (id) void getPlayer().then((p) => p.loadVideoById(id));
+      if (id) void getPlayer().then((p) => (markLoad(), p.loadVideoById(id)));
     } else if (audio.current) {
       audio.current.currentTime = 0;
       void audio.current.play().catch(() => setPlaying(false));
@@ -240,7 +240,17 @@ export function usePlayer() {
         if (!videoLoaded.current) return;
         if (s === YT_ENDED) songEnded();
         else if (s === YT_PLAYING) setPlaying(true);
-        else if (s === YT_PAUSED) setPlaying(false);
+        else if (s === YT_PAUSED) {
+          // A pause nobody asked for: the app's window was hidden (in the tray, minimised, behind a
+          // game) when the song changed, or the video was held back just after loading. Keep
+          // playing: try again now and again when the window is visible.
+          const justLoaded = performance.now() - loadedAt.current < 4000;
+          if (playingRef.current && (document.hidden || justLoaded)) {
+            void getPlayer().then((p) => p.playVideo());
+            return;
+          }
+          setPlaying(false);
+        }
       },
       onError: () => videoLoaded.current && nextRef.current(true), // removed or not embeddable: skip it
     });
@@ -249,6 +259,11 @@ export function usePlayer() {
   const playingRef = useRef(playing);
   playingRef.current = playing;
   const videoLoaded = useRef(false);
+  /** When the current video was last told to load (a pause right after it is the engine, not you). */
+  const loadedAt = useRef(0);
+  const markLoad = () => {
+    loadedAt.current = performance.now();
+  };
   const key = current ? `${current.id}|${current.videoId ?? ''}|${current.url}` : '';
   useEffect(() => {
     const a = audio.current;
@@ -291,6 +306,7 @@ export function usePlayer() {
         startAtRef.current = 0;
         if (startSeconds) setTime(startSeconds);
         if (playingRef.current) {
+          markLoad();
           p.loadVideoById({ videoId: t.videoId!, startSeconds });
           makeSureItStarts(p, t.videoId!);
         } else p.cueVideoById({ videoId: t.videoId!, startSeconds });
@@ -330,6 +346,26 @@ export function usePlayer() {
   }, [playing, key]);
   useEffect(() => setVideoPlaying(playing && isVideo), [playing, isVideo]);
 
+  // When the window comes back (from the tray, minimised, behind a game), a song that should be
+  // playing but was held back starts.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.hidden || !playingRef.current || !videoLoaded.current) return;
+      void getPlayer().then((p) => {
+        if (p.getPlayerState() !== YT_PLAYING && p.getPlayerState() !== YT_ENDED) {
+          revealForPlay();
+          p.playVideo();
+        }
+      });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, []);
+
   /**
    * Belt and braces: if the player should be playing this video but YouTube is still sitting on
    * it (cued / not started) a moment later, start it.
@@ -354,7 +390,10 @@ export function usePlayer() {
         // After the queue ran out the video sits at its end; Play starts it over. (Reloading, not
         // seekTo: seeking a finished video reports "paused", which would stop the player again.)
         const d = p.getDuration();
-        if (p.getPlayerState() === YT_ENDED || (d > 0 && d - p.getCurrentTime() < 1)) p.loadVideoById(current.videoId!);
+        if (p.getPlayerState() === YT_ENDED || (d > 0 && d - p.getCurrentTime() < 1)) {
+          markLoad();
+          p.loadVideoById(current.videoId!);
+        }
         else p.playVideo();
         makeSureItStarts(p, current.videoId!);
       });

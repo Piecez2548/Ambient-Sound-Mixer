@@ -138,7 +138,8 @@ fn create_window(app: &AppHandle, hidden: bool) -> tauri::Result<WebviewWindow> 
         // Keep playing while hidden/minimised, and let the alarm start audio without a click.
         .additional_browser_args(
             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required \
-             --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows",
+             --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
+             --disable-background-media-suspend",
         )
         .build()
 }

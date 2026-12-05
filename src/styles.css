@@ -3714,7 +3714,7 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
   gap: 14px;
 }
 .nv-frame {
-  width: min(100%, calc((100vh - 470px) * 16 / 9));
+  width: min(100%, calc((100vh - 500px) * 16 / 9));
   min-width: 356px;
   aspect-ratio: 16 / 9;
   flex: none;
@@ -3732,6 +3732,34 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
 .nv-frame > .cover.nv-video {
   object-fit: contain;
   background: rgba(0, 0, 0, 0.45);
+}
+/* Progress under the song (Music video and Background picture styles). */
+.now-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(520px, 100%);
+  margin-top: 10px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+.now-progress .now-seek {
+  flex: 1;
+  height: 4px;
+}
+.now-progress:hover .now-seek::-webkit-slider-thumb {
+  opacity: 1;
+}
+.ni-text .now-progress {
+  width: 280px;
+}
+/* MV style, when the subtitles can't line up with this video. */
+.ll-note {
+  max-width: 520px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
 }
 .nv-finding {
   position: absolute;

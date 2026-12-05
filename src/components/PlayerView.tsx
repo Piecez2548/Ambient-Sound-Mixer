@@ -98,12 +98,24 @@ function usePeek() {
 }
 
 // ---------- the parts that follow the playback position (the rest doesn't redraw with it) ----------
-function SeekBar({ player, total }: { player: Player; total: number }) {
+/** Under the song in Now Playing: elapsed time, a bar to drag, and the song's length. */
+function NowProgress({ player, total }: { player: Player; total: number }) {
+  const time = usePlayerTime(player);
+  return (
+    <div className="now-progress">
+      <span>{fmt(time)}</span>
+      <SeekBar player={player} total={total} className="seek now-seek" />
+      <span>{fmt(total)}</span>
+    </div>
+  );
+}
+
+function SeekBar({ player, total, className = 'seek' }: { player: Player; total: number; className?: string }) {
   const time = usePlayerTime(player);
   const pct = total ? Math.min(100, (time / total) * 100) : 0;
   return (
     <input
-      className="seek"
+      className={className}
       type="range"
       min={0}
       max={Math.max(total, 1)}
@@ -454,7 +466,7 @@ export function PlayerView({ player }: { player: Player }) {
                   </span>
                 )}
                 {/* Full screen: the lyrics sit on the video, like a film's subtitles. */}
-                {mvFull && subs && <LiveLyrics player={player} className="ll-full" />}
+                {mvFull && subs && <LiveLyrics player={player} className="ll-full" strict />}
               </div>
               {mvFull ? (
                 <div className="nv-full-tools">
@@ -470,11 +482,12 @@ export function PlayerView({ player }: { player: Player }) {
                   <div className="nv-info">
                     <b>{current.title}</b>
                     <em>{current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />}</em>
+                    <NowProgress player={player} total={total} />
                     <button className="pill-btn nv-full-btn" onClick={() => setMvFull(true)}>
                       <Maximize size={14} /> {x.mvFull}
                     </button>
                   </div>
-                  {subs && <LiveLyrics player={player} className="ll-video" />}
+                  {subs && <LiveLyrics player={player} className="ll-video" strict />}
                 </>
               )}
             </>
@@ -491,6 +504,7 @@ export function PlayerView({ player }: { player: Player }) {
               <span className="ni-text">
                 <b>{player.resolving ? x.finding : current.title}</b>
                 <em>{current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />}</em>
+                <NowProgress player={player} total={total} />
               </span>
             </div>
           )}

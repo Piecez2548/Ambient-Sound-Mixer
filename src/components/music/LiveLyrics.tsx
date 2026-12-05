@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { findLyrics, type Lyrics } from '../../lib/lyrics';
 import { plainTitle } from '../../lib/music';
 import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
+import { useText } from './common';
 
 /** The current song's lyrics from LRCLIB (null: none found; undefined: still looking). */
 export function useLyrics(track: Track | null) {
@@ -72,7 +73,14 @@ export function useLyricOffset(track: Track | null) {
   return lyricOffset(track);
 }
 
-export function LiveLyrics({ player, className = '' }: { player: Player; className?: string }) {
+/**
+ * `strict` (the Music video style): if this video's length doesn't match the recording the
+ * lyrics were timed to, show a note instead of lyrics. Where its extra length lies (an opening
+ * scene, an ending, a cut in the middle) can't be known, and lyrics at the wrong time are worse
+ * than none. The other styles play the audio version instead, so they always line up.
+ */
+export function LiveLyrics({ player, className = '', strict = false }: { player: Player; className?: string; strict?: boolean }) {
+  const x = useText();
   const track = player.current;
   const lyrics = useLyrics(track);
   const time = useSmoothTime(player);
@@ -90,6 +98,13 @@ export function LiveLyrics({ player, className = '' }: { player: Player; classNa
   const offset = useLyricOffset(track);
   const lines = lyrics?.synced?.filter((l, i, all) => l.text || all[i - 1]?.text) ?? null;
   if (!lines || !lines.length) return null;
+  if (strict && Math.abs(extra) > 8) {
+    return (
+      <div className={`live-lyrics ${className}`}>
+        <p className="ll-note">{x.subsMvMismatch}</p>
+      </div>
+    );
+  }
 
   // The line being sung: the last one that has started. Shown LEAD seconds early: the eye needs a
   // moment to read it, and YouTube's reported time trails what you hear by a little.
