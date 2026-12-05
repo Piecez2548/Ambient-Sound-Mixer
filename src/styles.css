@@ -1768,7 +1768,7 @@ a {
   position: absolute;
   left: 28px;
   top: 64px;
-  bottom: 24px;
+  bottom: 128px; /* above the player bar, like Customize on the right */
   width: 320px;
   z-index: 10;
   border-radius: 20px;
@@ -2139,10 +2139,7 @@ a {
   transition: left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /* With the queue panel out, the bar sits beside it instead of underneath. */
-.player-view.panel-open .player-bar {
-  left: calc(364px + (100% - 364px - 20px) / 2);
-  width: min(1240px, calc(100% - 364px - 20px));
-}
+/* Both side panels end above the player bar, so it stays full width whichever is pinned. */
 .player-view.panel-open .stage {
   left: 344px;
 }
