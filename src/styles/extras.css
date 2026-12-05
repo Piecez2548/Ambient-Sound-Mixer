@@ -34,6 +34,8 @@
 .live-lyrics:hover .ll-resync,
 .live-lyrics .ll-resync:focus-visible { opacity: 1; }
 @media (hover: none) { .live-lyrics .ll-resync { opacity: 0.7; } }
+.live-lyrics .ll-sync-tools { display: flex; justify-content: center; gap: 6px; }
+.live-lyrics .ll-sync-tools .ll-resync { font-variant-numeric: tabular-nums; }
 
 /* Search: recent searches (run again from this browser's cache) */
 .search-recent { margin: 4px 0 18px; }

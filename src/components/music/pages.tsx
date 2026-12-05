@@ -389,15 +389,26 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
   }, [copied]);
   const canShare = shareableCount(tracks) > 0;
   const share = async () => {
-    const url = buildPlaylistUrl(title, tracks);
+    const url = await buildPlaylistUrl(title, tracks);
     const skipped = tracks.length - shareableCount(tracks);
+    const note = skipped > 0 ? x.shareSkipped.replace('{n}', String(skipped)) : '';
+    // Phones and tablets: the system share sheet (LINE, Messenger…). Computers copy the link.
+    if (matchMedia('(pointer: coarse)').matches && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title, url });
+        if (note) setCopied(note);
+        return;
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return; // closed the share sheet
+      }
+    }
     try {
       await navigator.clipboard.writeText(url);
     } catch {
       window.prompt(x.sharePlaylist, url);
       return;
     }
-    setCopied(skipped > 0 ? `${x.linkCopied} · ${x.shareSkipped.replace('{n}', String(skipped))}` : x.linkCopied);
+    setCopied(note ? `${x.linkCopied} · ${note}` : x.linkCopied);
   };
 
   return (

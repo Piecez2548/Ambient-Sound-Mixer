@@ -1,6 +1,8 @@
 // Share a music playlist as a link: the songs are packed into the URL hash, like a shared mix
 // (share.ts), so it needs no server and keeps working.
-//   #pl=<base64url JSON>   { v: 1, n: name, t: rows }
+//   #plz=<base64url deflate-raw JSON>   { v: 1, n: name, t: rows }   (newer links: about 3× shorter)
+//   #pl=<base64url JSON>                 the same, uncompressed (older links, and browsers without
+//                                        CompressionStream)
 // Each row is one song, by where it plays from:
 //   ['y', videoId, title, artist, duration?]           a YouTube song (the cover comes from YouTube)
 //   ['a', audiusId, title, artist, duration?, cover?]  an Audius song
@@ -17,21 +19,29 @@ const SITE = 'https://ambient-sound-mixer-lake.vercel.app/';
 const VIDEO_ID = /^[\w-]{11}$/;
 const AUDIUS_ID = /^[\w-]{1,40}$/;
 const AUDIUS_API = 'https://api.audius.co/v1';
-const MAX_TRACKS = 200;
+/** Songs a link carries: compressed links hold more before they get unwieldy. */
+const MAX_TRACKS = 500;
+const MAX_PLAIN = 200;
 const TEXT = 120;
 
 type Row = (string | number | null)[];
 
-function toBase64Url(text: string) {
-  const bytes = new TextEncoder().encode(text);
+function bytesToBase64Url(bytes: Uint8Array) {
   let bin = '';
-  bytes.forEach((b) => (bin += String.fromCharCode(b)));
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function fromBase64Url(data: string) {
+function base64UrlToBytes(data: string) {
   const bin = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
-  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+const canCompress = () => typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
+
+async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
+  const out = new Blob([bytes as BlobPart]).stream().pipeThrough(stream);
+  return new Uint8Array(await new Response(out).arrayBuffer());
 }
 
 const cut = (s: string) => s.slice(0, TEXT);
@@ -67,23 +77,33 @@ function fromRow(row: unknown): Track | null {
 
 /** How many of these songs a link can carry (files on this device can't be shared). */
 export function shareableCount(tracks: Track[]) {
-  return Math.min(MAX_TRACKS, tracks.filter((t) => toRow(t)).length);
+  return Math.min(canCompress() ? MAX_TRACKS : MAX_PLAIN, tracks.filter((t) => toRow(t)).length);
 }
 
 /** A link to the public site that adds this playlist to whoever opens it. */
-export function buildPlaylistUrl(name: string, tracks: Track[]) {
+export async function buildPlaylistUrl(name: string, tracks: Track[]) {
   const here = typeof location === 'undefined' ? null : location;
   const base = here?.hostname.endsWith('.vercel.app') ? `${here.origin}/` : SITE;
-  const t = tracks.map(toRow).filter((r): r is Row => r !== null).slice(0, MAX_TRACKS);
-  return `${base}#pl=${toBase64Url(JSON.stringify({ v: 1, n: cut(name), t }))}`;
+  const zip = canCompress();
+  const t = tracks.map(toRow).filter((r): r is Row => r !== null).slice(0, zip ? MAX_TRACKS : MAX_PLAIN);
+  const json = new TextEncoder().encode(JSON.stringify({ v: 1, n: cut(name), t }));
+  if (!zip) return `${base}#pl=${bytesToBase64Url(json)}`;
+  return `${base}#plz=${bytesToBase64Url(await pipe(json, new CompressionStream('deflate-raw')))}`;
 }
 
-/** Reads #pl=… from the URL; null when absent, malformed or empty. */
-export function readSharedPlaylist(hash = typeof location === 'undefined' ? '' : location.hash): SharedPlaylist | null {
-  const match = /[#&]pl=([\w-]+)/.exec(hash);
+/** Reads #plz=… or #pl=… from the URL; null when absent, malformed or empty. */
+export async function readSharedPlaylist(
+  hash = typeof location === 'undefined' ? '' : location.hash,
+): Promise<SharedPlaylist | null> {
+  const match = /[#&](plz?)=([\w-]+)/.exec(hash);
   if (!match) return null;
   try {
-    const data = JSON.parse(fromBase64Url(match[1]));
+    let bytes = base64UrlToBytes(match[2]);
+    if (match[1] === 'plz') {
+      if (!canCompress()) return null;
+      bytes = await pipe(bytes, new DecompressionStream('deflate-raw'));
+    }
+    const data = JSON.parse(new TextDecoder().decode(bytes));
     if (data?.v !== 1 || !Array.isArray(data.t)) return null;
     const tracks: Track[] = [];
     for (const row of data.t.slice(0, MAX_TRACKS)) {
@@ -97,4 +117,4 @@ export function readSharedPlaylist(hash = typeof location === 'undefined' ? '' :
   }
 }
 
-export const hasSharedPlaylist = (hash = location.hash) => /[#&]pl=/.test(hash);
+export const hasSharedPlaylist = (hash = location.hash) => /[#&]plz?=/.test(hash);

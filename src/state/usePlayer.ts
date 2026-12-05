@@ -4,6 +4,9 @@ import { addListening, playedToday, recordPlay } from '../lib/stats';
 import { getPlayer, revealForPlay, setVideoEvents, setVideoPlaying, showVideo } from '../lib/videoHost';
 import { indexAfterMove, moveItem, nextIndex } from './queue';
 import { usePersistentState } from '../lib/storage';
+// A video's last second is faded to silence and skipped (VIDEO_EARLY_END in timing.ts): the next
+// song starts loading then instead of after YouTube reports the end.
+import { earlyEnd, shouldMoveOn } from '../lib/timing';
 
 export interface Track {
   id: string;
@@ -48,11 +51,8 @@ const write = (key: string, value: unknown) => {
 /** Seconds of fade at the start and the end of each song. */
 const FADE_IN = 1.5;
 const FADE_OUT = 4;
-/**
- * A video's last second is faded to silence and skipped: the next song starts loading then
- * instead of after YouTube reports the end, which shortens the quiet gap between songs.
- */
-const VIDEO_EARLY_END = 1;
+/** Seconds before the end that the next Audius song is warmed up. */
+const WARM_UP = 20;
 const keepable = (t: Track) => !t.url.startsWith('blob:');
 const keepTracks = (list: Track[]) => list.filter(keepable);
 const YT_ENDED = 0;
@@ -430,7 +430,7 @@ export function usePlayer() {
         const d = p.getDuration();
         if (d) setDuration(d);
         // Long songs fade out a second early and move on (see VIDEO_EARLY_END); short clips play out.
-        const early = fadeRef.current && d >= 30 ? VIDEO_EARLY_END : 0;
+        const early = earlyEnd(fadeRef.current, d);
         const v = Math.round(levelRef.current * fadeAt(t, d - early));
         if (v !== lastVol && (fadeRef.current || lastVol >= 0)) {
           p.setVolume(v);
@@ -438,7 +438,7 @@ export function usePlayer() {
         }
         endedTicks = p.getPlayerState() === YT_ENDED ? endedTicks + 1 : 0;
         if (endedTicks === 3) songEnded();
-        else if (early && !movedOn && t > 0 && d - t <= early && p.getPlayerState() === YT_PLAYING) {
+        else if (!movedOn && shouldMoveOn(t, d, early, p.getPlayerState() === YT_PLAYING)) {
           movedOn = true;
           songEnded();
         }
@@ -469,6 +469,44 @@ export function usePlayer() {
       a.removeEventListener('error', onErr);
     };
   }, []);
+
+  // Near the end of a song, warm up the next one when it's an Audius song: its stream (the
+  // redirect to a content node, the connection and the first bytes) is fetched by a muted, unseen
+  // audio element, so it starts sooner. Not gapless. YouTube songs can't do this: there is one
+  // video player.
+  const upcoming = playing ? queue[nextIndex(index, queue.length, repeat, true)] : undefined;
+  const warmUrl = upcoming && upcoming !== current && !upcoming.videoId && upcoming.url.startsWith('https://') ? upcoming.url : null;
+  const warm = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    if (!warmUrl || typeof Audio === 'undefined') return;
+    const id = window.setInterval(() => {
+      const left = duration - clock.get();
+      if (!(duration > 0 && left < WARM_UP)) return;
+      window.clearInterval(id);
+      if (warm.current?.src === warmUrl) return;
+      warm.current?.removeAttribute('src');
+      const w = new Audio();
+      w.muted = true;
+      w.preload = 'auto';
+      w.src = warmUrl;
+      w.load();
+      warm.current = w;
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [warmUrl, duration, clock]);
+  // Once the next song is playing, let the warm-up go (a few seconds later, so it can't cut off
+  // the connection the real player is reusing) so it doesn't keep downloading.
+  const currentId = current?.id;
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      if (warm.current && warm.current.src !== warmUrl) {
+        warm.current.removeAttribute('src');
+        warm.current.load();
+        warm.current = null;
+      }
+    }, 8000);
+    return () => window.clearTimeout(id);
+  }, [currentId, warmUrl]);
 
   const seek = useCallback(
     (s: number) => {

@@ -23,21 +23,23 @@ export function PlayerView({ player }: { player: Player }) {
   const library = useLibrary();
   const { queue, index, current, playing } = player;
   const [view, setView] = useState<View>(() => (queue.length ? { kind: 'now' } : { kind: 'home' }));
-  // Opened from a shared playlist link (#pl=…): ask, add it to Your Library and open it.
+  // Opened from a shared playlist link (#plz=… or #pl=…): ask, add it to Your Library and open it.
   useEffect(() => {
-    const take = () => {
+    const take = async () => {
       if (!hasSharedPlaylist()) return;
-      const shared = readSharedPlaylist();
+      const hash = location.hash;
       history.replaceState(null, '', location.pathname + location.search);
+      const shared = await readSharedPlaylist(hash);
       if (!shared) return;
       const ask = x.importShared.replace('{name}', shared.name).replace('{n}', String(shared.tracks.length));
       if (!window.confirm(ask)) return;
       const p = library.create(shared.name, shared.tracks);
       setView({ kind: 'playlist', id: p.id });
     };
-    take();
-    window.addEventListener('hashchange', take);
-    return () => window.removeEventListener('hashchange', take);
+    const onHash = () => void take();
+    onHash();
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Phones: Your Library is a screen of its own (a tab in the bottom bar), closed to start with.

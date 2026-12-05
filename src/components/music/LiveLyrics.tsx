@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { findLyrics, type Lyrics } from '../../lib/lyrics';
 import { plainTitle } from '../../lib/music';
 import { usePersistentState } from '../../lib/storage';
+import { nudgeOffset, tapOffset } from '../../lib/timing';
 import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
 import { useText } from './common';
 
@@ -77,7 +78,6 @@ export function useLyricOffset(track: Track | null) {
 /** Subtitle timing set by hand for music videos (video id → seconds), synced across devices. */
 const MV_SYNC = 'asm:player:mvSync';
 /** How late a tap lands after the voice (reaction time plus the player's reporting lag). */
-const TAP_LAG = 0.25;
 
 /**
  * `strict` (the Music video style): if this video's length doesn't match the recording the
@@ -111,7 +111,7 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
   const mismatch = strict && Math.abs(extra) > 8;
   if (mismatch && manual === undefined) {
     const first = lines.find((l) => l.text) ?? lines[0];
-    const tap = () => setMvSync({ ...mvSync, [id]: Math.round((time - TAP_LAG - first.at) * 10) / 10 });
+    const tap = () => setMvSync({ ...mvSync, [id]: tapOffset(time, first.at) });
     return (
       <div className={`live-lyrics ${className}`}>
         <p className="ll-note">{x.subsMvMismatch}</p>
@@ -125,18 +125,27 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
     );
   }
   const offset = manual ?? auto;
+  const nudge = (step: number) => manual !== undefined && setMvSync({ ...mvSync, [id]: nudgeOffset(manual, step) });
   const resync = manual !== undefined && (
-    <button
-      type="button"
-      className="ll-resync"
-      onClick={() => {
-        const rest = { ...mvSync };
-        delete rest[id];
-        setMvSync(rest);
-      }}
-    >
-      {x.subsResync}
-    </button>
+    <div className="ll-sync-tools">
+      <button type="button" className="ll-resync" onClick={() => nudge(-0.5)} title={x.subsEarlier}>
+        −0.5s
+      </button>
+      <button
+        type="button"
+        className="ll-resync"
+        onClick={() => {
+          const rest = { ...mvSync };
+          delete rest[id];
+          setMvSync(rest);
+        }}
+      >
+        {x.subsResync}
+      </button>
+      <button type="button" className="ll-resync" onClick={() => nudge(0.5)} title={x.subsLater}>
+        +0.5s
+      </button>
+    </div>
   );
 
   // The line being sung: the last one that has started. Shown LEAD seconds early: the eye needs a
