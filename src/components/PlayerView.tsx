@@ -404,7 +404,13 @@ export function PlayerView({ player }: { player: Player }) {
               )}
             </>
           ) : (
-            <p className="hint">{x.loadingStart}</p>
+            <div className="now-empty">
+              <b>{x.nothing}</b>
+              <p className="hint">{x.queueEmpty}</p>
+              <button className="pill-btn" onClick={() => open({ kind: 'home' })}>
+                <House size={14} /> {x.home}
+              </button>
+            </div>
           )}
         </section>
       ) : view.kind === 'now' && nowStyle === 'image' ? (
@@ -454,7 +460,13 @@ export function PlayerView({ player }: { player: Player }) {
               )}
             </div>
           ) : (
-            <p className="hint">{x.loadingStart}</p>
+            <div className="now-empty">
+              <b>{x.nothing}</b>
+              <p className="hint">{x.queueEmpty}</p>
+              <button className="pill-btn" onClick={() => open({ kind: 'home' })}>
+                <House size={14} /> {x.home}
+              </button>
+            </div>
           )}
         </section>
         </>
