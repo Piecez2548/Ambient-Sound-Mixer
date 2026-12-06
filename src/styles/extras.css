@@ -139,3 +139,18 @@
 @media (max-width: 560px) {
   .share-qr-wrap { flex-direction: column; text-align: center; }
 }
+
+/* Asking before removing something, and the Undo bar after. */
+.confirm-dialog p { margin: 0 0 14px; line-height: 1.5; }
+.btn-primary.btn-danger { background: #dc2626; }
+.btn-primary.btn-danger:hover { background: #ef4444; }
+.undo-bar {
+  position: fixed; left: 50%; bottom: calc(108px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 120;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 8px 8px 8px 16px; border-radius: 12px;
+  background: var(--panel-3, #23242c); border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.18));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); font-size: 13px; animation: toast-in 0.2s ease-out;
+}
+.undo-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.undo-btn { border: 0; background: none; color: var(--accent-2, #a78bfa); font: inherit; font-weight: 700; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.undo-btn:hover { background: rgba(255, 255, 255, 0.08); }
+.undo-bar .icon-btn { width: 28px; height: 28px; }

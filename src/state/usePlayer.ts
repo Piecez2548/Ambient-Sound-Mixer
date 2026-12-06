@@ -627,6 +627,8 @@ export function usePlayer() {
   }, []);
 
   const clearLiked = useCallback(() => setLikedTracks([]), []);
+  /** Puts Liked Songs back as they were (Undo). */
+  const restoreLiked = useCallback((tracks: Track[]) => setLikedTracks(tracks), []);
 
   /** Song radio: play `seed` now, then fill the queue with songs like it (lib/music songRadio). */
   const startRadio = useCallback(async (seed: Track) => {
@@ -670,10 +672,10 @@ export function usePlayer() {
   return useMemo(
     () => ({
       queue, index, current, playing, setPlaying, clock, duration, volume, setVolume, repeat, cycleRepeat,
-      liked, likedTracks, toggleLike, addLiked, clearLiked, swapVideo, startRadio, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
+      liked, likedTracks, toggleLike, addLiked, clearLiked, restoreLiked, swapVideo, startRadio, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
       removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay, sleep, setSleep,
     }),
-    [queue, index, current, playing, clock, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, addLiked, clearLiked, swapVideo, startRadio, history, resolving,
+    [queue, index, current, playing, clock, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, addLiked, clearLiked, restoreLiked, swapVideo, startRadio, history, resolving,
       next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat, autoplay,
       sleep],
   );

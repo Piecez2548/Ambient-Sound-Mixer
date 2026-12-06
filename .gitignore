@@ -11,3 +11,5 @@ src-tauri/target/
 src-tauri/gen/
 player/target/
 tsconfig.tsbuildinfo
+test-results/
+playwright-report/

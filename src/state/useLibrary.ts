@@ -52,6 +52,15 @@ export function useLibrary() {
     );
   }, []);
 
+  /** Puts a deleted playlist back where it was (Undo). */
+  const restore = useCallback((p: Playlist, at: number) => {
+    setPlaylists((l) => (l.some((o) => o.id === p.id) ? l : [...l.slice(0, at), p, ...l.slice(at)]));
+  }, []);
+
+  const setTracks = useCallback((id: string, tracks: Track[]) => {
+    setPlaylists((l) => l.map((p) => (p.id === id ? { ...p, tracks } : p)));
+  }, []);
+
   const removeTrack = useCallback((id: string, trackId: string) => {
     setPlaylists((l) => l.map((p) => (p.id === id ? { ...p, tracks: p.tracks.filter((t) => t.id !== trackId) } : p)));
   }, []);
@@ -74,8 +83,8 @@ export function useLibrary() {
   }, []);
 
   return useMemo(
-    () => ({ playlists, create, rename, remove, addTracks, removeTrack, moveTrack, updateTrack }),
-    [playlists, create, rename, remove, addTracks, removeTrack, moveTrack, updateTrack],
+    () => ({ playlists, create, rename, remove, restore, setTracks, addTracks, removeTrack, moveTrack, updateTrack }),
+    [playlists, create, rename, remove, restore, setTracks, addTracks, removeTrack, moveTrack, updateTrack],
   );
 }
 

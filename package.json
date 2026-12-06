@@ -16,9 +16,11 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "prerelease": "node scripts/sync-version.mjs",
-    "release": "tauri build && node scripts/release-tauri.mjs"
+    "release": "tauri build && node scripts/release-tauri.mjs",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^26.6.6",
     "@types/qrcode": "^1.5.6",

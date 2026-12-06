@@ -16,6 +16,7 @@ import { followSlots, setYouTubeCaptions } from '../lib/videoHost';
 import { CropImage } from './music/CropImage';
 import { hasSharedPlaylist, readSharedPlaylist, type SharedPlaylist } from '../lib/sharePlaylist';
 import { SharedPlaylistDialog } from './music/shareDialogs';
+import { PromptsProvider, usePromptHost } from './music/prompts';
 import { NOW_STYLES, PHONE, ProgressFill, readLS, SeekBar, TimeText, Toggle, useMedia, usePeek, writeLS, type NowStyle } from './music/playerParts';
 
 
@@ -25,6 +26,7 @@ export function PlayerView({ player }: { player: Player }) {
   const { queue, index, current, playing } = player;
   const [view, setView] = useState<View>(() => (queue.length ? { kind: 'now' } : { kind: 'home' }));
   const [incoming, setIncoming] = useState<SharedPlaylist | null>(null);
+  const prompts = usePromptHost();
   // Opened from a shared playlist link (#plz=… or #pl=…): ask, add it to Your Library and open it.
   useEffect(() => {
     const take = async () => {
@@ -284,6 +286,7 @@ export function PlayerView({ player }: { player: Player }) {
 
   return (
     <OpenArtist.Provider value={openArtist}>
+    <PromptsProvider value={prompts.value}>
     <div className={`player-view ${menu ? 'rpanel-open' : ''} ${mvFull ? 'mv-full' : ''} ${ownBg ? 'custom-bg' : ''} ${panel ? 'panel-open' : ''} view-${view.kind} style-${nowStyle}`}>
       {/* The colour layer underneath shows through if the picture fails to load. */}
       <div
@@ -731,13 +734,19 @@ export function PlayerView({ player }: { player: Player }) {
             setView({ kind: 'playlist', id });
           }}
           onMerge={(id) => {
+            const into = library.playlists.find((p) => p.id === id);
+            if (!into) return;
+            const fresh = incoming.tracks.filter((t) => !into.tracks.some((o) => o.id === t.id)).length;
             library.addTracks(id, incoming.tracks);
             setIncoming(null);
             setView({ kind: 'playlist', id });
+            prompts.value.undoable(x.merged.replace('{n}', String(fresh)).replace('{p}', into.name), () => library.setTracks(id, into.tracks));
           }}
         />
       )}
+      {prompts.element}
     </div>
+    </PromptsProvider>
     </OpenArtist.Provider>
   );
 }

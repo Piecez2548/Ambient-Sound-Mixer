@@ -7,6 +7,7 @@ import { registerSlot } from '../../lib/videoHost';
 import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
 import { ArtistName, Cover, LikedArt, Mosaic, SongRow, useText } from './common';
+import { usePrompts } from './prompts';
 import type { View } from './pages';
 import { Modal } from '../Modal';
 
@@ -35,6 +36,7 @@ export function LibraryPanel({
   onPin?: () => void;
 }) {
   const x = useText();
+  const { ask, undoable } = usePrompts();
   const [tab, setTab] = useState<'lists' | 'queue'>('lists');
   const { queue, index } = player;
   const selected = view.kind === 'playlist' ? view.id : '';
@@ -100,7 +102,16 @@ export function LibraryPanel({
                 danger: true,
                 disabled: !player.likedTracks.length,
                 run: () => {
-                  if (window.confirm(x.clearLikedConfirm.replace('{n}', String(player.likedTracks.length)))) player.clearLiked();
+                  const before = player.likedTracks;
+                  ask({
+                    title: x.clearLiked,
+                    body: x.clearLikedConfirm.replace('{n}', String(before.length)),
+                    confirm: x.removeAll,
+                    run: () => {
+                      player.clearLiked();
+                      undoable(x.likedCleared.replace('{n}', String(before.length)), () => player.restoreLiked(before));
+                    },
+                  });
                 },
               },
             ]}
@@ -127,11 +138,18 @@ export function LibraryPanel({
                   label: x.delete,
                   icon: Trash2,
                   danger: true,
-                  run: () => {
-                    if (!window.confirm(x.deleteConfirm.replace('{n}', p.name))) return;
-                    library.remove(p.id);
-                    if (selected === p.id) open({ kind: 'home' });
-                  },
+                  run: () =>
+                    ask({
+                      title: x.deleteTitle,
+                      body: x.deleteBody.replace('{n}', p.name).replace('{c}', String(p.tracks.length)),
+                      confirm: x.delete,
+                      run: () => {
+                        const at = library.playlists.findIndex((o) => o.id === p.id);
+                        library.remove(p.id);
+                        if (selected === p.id) open({ kind: 'home' });
+                        undoable(x.deleted.replace('{n}', p.name), () => library.restore(p, at));
+                      },
+                    }),
                 },
               ]}
             />

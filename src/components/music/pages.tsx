@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Clock, Download, FolderOpen, Heart, Music, Pencil, Search, Share2, Shuffle, Trash2, X } from 'lucide-react';
+import { Check, Clock, Download, FolderOpen, Heart, ListX, Music, Pencil, Search, Share2, Shuffle, Trash2, X } from 'lucide-react';
 import { audiusSearch, audiusTrending } from '../../lib/audius';
 import { artistTracks, MusicError, youtubeChart, youtubeSearch } from '../../lib/music';
+import { duplicateCount, withoutDuplicates } from '../../lib/duplicates';
 import { buildPlaylistUrl, shareableCount } from '../../lib/sharePlaylist';
 import { readStats, topArtists, topSongs } from '../../lib/stats';
 import { usePersistentState } from '../../lib/storage';
 import type { Player, Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
 import { ArtistName, Card, Cover, LikedArt, Mosaic, PlayGlyph, SongRow, useText } from './common';
+import { usePrompts } from './prompts';
 import { ShareLinkDialog } from './shareDialogs';
 
 export type View =
@@ -369,6 +371,7 @@ export function ArtistPage({ player, library, open, name }: PageProps & { name: 
 // ---------- Playlist / Liked Songs / a list from Home ----------
 export function PlaylistPage({ player, library, view, open }: PageProps & { view: Extract<View, { kind: 'playlist' | 'list' }> }) {
   const x = useText();
+  const { ask, undoable } = usePrompts();
   const isLiked = view.kind === 'playlist' && view.id === 'liked';
   const pl = view.kind === 'playlist' && !isLiked ? library.playlists.find((p) => p.id === view.id) : undefined;
   if (view.kind === 'playlist' && !isLiked && !pl) {
@@ -378,6 +381,7 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
   }
   const tracks = isLiked ? player.likedTracks : pl ? pl.tracks : view.kind === 'list' ? view.tracks : [];
   const title = isLiked ? x.liked : pl ? pl.name : view.kind === 'list' ? view.title : '';
+  const dupes = pl ? duplicateCount(pl.tracks) : 0;
   const kindLabel = pl?.source === 'spotify' ? x.fromSpotify : x.playlist;
   const total = tracks.reduce((s, t) => s + (t.duration ?? 0), 0);
   const playingHere = player.playing && tracks.some((t) => t.id === player.current?.id);
@@ -465,15 +469,36 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
               className="icon-btn"
               title={x.delete}
               aria-label={x.delete}
-              onClick={() => {
-                if (window.confirm(x.deleteConfirm.replace('{n}', pl.name))) {
-                  library.remove(pl.id);
-                  open({ kind: 'home' });
-                }
-              }}
+              onClick={() =>
+                ask({
+                  title: x.deleteTitle,
+                  body: x.deleteBody.replace('{n}', pl.name).replace('{c}', String(pl.tracks.length)),
+                  confirm: x.delete,
+                  run: () => {
+                    const at = library.playlists.findIndex((p) => p.id === pl.id);
+                    library.remove(pl.id);
+                    open({ kind: 'home' });
+                    undoable(x.deleted.replace('{n}', pl.name), () => library.restore(pl, at));
+                  },
+                })
+              }
             >
               <Trash2 size={18} />
             </button>
+            {dupes > 0 && (
+              <button
+                className="icon-btn"
+                title={`${x.dedupe} (${dupes})`}
+                aria-label={`${x.dedupe} (${dupes})`}
+                onClick={() => {
+                  const before = pl.tracks;
+                  library.setTracks(pl.id, withoutDuplicates(before));
+                  undoable(x.deduped.replace('{n}', String(dupes)), () => library.setTracks(pl.id, before));
+                }}
+              >
+                <ListX size={19} />
+              </button>
+            )}
           </>
         )}
         {sharing && <ShareLinkDialog title={title} url={sharing.url} note={sharing.note} onClose={() => setSharing(null)} />}
