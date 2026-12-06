@@ -142,6 +142,8 @@
 
 /* Asking before removing something, and the Undo bar after. */
 .confirm-dialog p { margin: 0 0 14px; line-height: 1.5; }
+/* "Download installer" is a link that looks like the buttons beside it. */
+a.btn-outline { color: inherit; text-decoration: none; }
 .btn-primary.btn-danger { background: #dc2626; }
 .btn-primary.btn-danger:hover { background: #ef4444; }
 .undo-bar {

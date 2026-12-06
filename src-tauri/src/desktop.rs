@@ -34,6 +34,8 @@ struct Inner {
     asking: bool,
     update_version: Option<String>,
     update: Option<(tauri_plugin_updater::Update, Vec<u8>)>,
+    /// A version this app tried to update to and didn't get (the installer stopped or never ran).
+    update_failed: Option<String>,
     /// Window size, place and maximised state from before the mini player.
     mini_restore: Option<(PhysicalSize<u32>, PhysicalPosition<i32>, bool)>,
 }
@@ -272,14 +274,95 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 // ---------- updates ----------
+// Before the installer runs, the version it should bring is saved as `pendingUpdate`.
+// The installer closes this app and starts the new one; if the app starts again with an older
+// version, the installer stopped part way (couldn't close the app, couldn't write the files...)
+// and the user is told, with a way to try again or to download the installer themselves.
+// Every step goes to update.log in the app's log folder.
+
+fn update_log(app: &AppHandle, msg: &str) {
+    use std::io::Write;
+    let Ok(dir) = app.path().app_log_dir() else { return };
+    let _ = fs::create_dir_all(&dir);
+    let path = dir.join("update.log");
+    // Keep it small: start again once it passes 256 KB.
+    if fs::metadata(&path).map(|m| m.len() > 256 * 1024).unwrap_or(false) {
+        let _ = fs::remove_file(&path);
+    }
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let _ = writeln!(f, "[{secs}] v{} {msg}", app.package_info().version);
+    }
+}
+
+/// `a` is a later version than `b` (numbers only: "0.9.24" > "0.9.3").
+fn newer(a: &str, b: &str) -> bool {
+    let parse = |v: &str| -> Vec<u64> { v.split(['.', '-', '+']).map(|p| p.parse().unwrap_or(0)).collect() };
+    parse(a) > parse(b)
+}
+
+/// On start: did the last update go through?
+fn check_last_update(app: &AppHandle) {
+    let Some(pending) = read_settings(app)["pendingUpdate"].as_str().map(str::to_owned) else { return };
+    let current = app.package_info().version.to_string();
+    write_setting(app, "pendingUpdate", Value::Null);
+    if newer(&pending, &current) {
+        update_log(app, &format!("update to v{pending} did not finish: still v{current}"));
+        app.state::<Shared>().0.lock().unwrap().update_failed = Some(pending);
+    } else {
+        update_log(app, &format!("updated from an older version to v{current}"));
+    }
+}
+
+fn fail_update(app: &AppHandle, version: &str, why: &str) {
+    update_log(app, &format!("update to v{version} failed: {why}"));
+    write_setting(app, "pendingUpdate", Value::Null);
+    {
+        let state = app.state::<Shared>();
+        let mut s = state.0.lock().unwrap();
+        s.quitting = false;
+        s.update_version = None;
+        s.update_failed = Some(version.to_owned());
+    }
+    let _ = app.emit("update-failed", version.to_owned());
+    rebuild_tray(app);
+}
+
 fn install_update_inner(app: &AppHandle) {
     let pending = app.state::<Shared>().0.lock().unwrap().update.take();
     if let Some((update, bytes)) = pending {
+        let version = update.version.clone();
+        write_setting(app, "pendingUpdate", json!(version));
+        update_log(app, &format!("installing v{version} ({} bytes)", bytes.len()));
         app.state::<Shared>().0.lock().unwrap().quitting = true;
-        if update.install(bytes).is_ok() {
-            app.restart();
+        // On success the installer is started and this process exits inside install().
+        match update.install(bytes) {
+            Ok(()) => app.restart(),
+            Err(e) => fail_update(app, &version, &e.to_string()),
         }
     }
+}
+
+/// Looks for a new version and downloads it. Returns the version that is ready, if any.
+async fn fetch_update(app: &AppHandle) -> Result<Option<String>, String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else { return Ok(None) };
+    let version = update.version.clone();
+    let already = app.state::<Shared>().0.lock().unwrap().update_version.as_deref() == Some(&version);
+    if already {
+        return Ok(Some(version));
+    }
+    let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    {
+        let state = app.state::<Shared>();
+        let mut s = state.0.lock().unwrap();
+        s.update_version = Some(version.clone());
+        s.update = Some((update, bytes));
+    }
+    update_log(app, &format!("downloaded v{version}"));
+    let _ = app.emit("update-ready", version.clone());
+    rebuild_tray(app);
+    Ok(Some(version))
 }
 
 fn spawn_update_checks(app: AppHandle) {
@@ -391,6 +474,34 @@ fn get_update(state: State<Shared>) -> Option<String> {
 #[tauri::command]
 fn install_update(app: AppHandle) {
     install_update_inner(&app);
+}
+/// The version the last update should have brought, if it didn't.
+#[tauri::command]
+fn get_update_failed(state: State<Shared>) -> Option<String> {
+    state.0.lock().unwrap().update_failed.clone()
+}
+#[tauri::command]
+fn dismiss_update_failed(state: State<Shared>) {
+    state.0.lock().unwrap().update_failed = None;
+}
+/// "Try again": download the update afresh and install it.
+/// Returns "installing", "latest" (nothing newer to get) or "error".
+#[tauri::command]
+async fn retry_update(app: AppHandle) -> String {
+    update_log(&app, "retry");
+    app.state::<Shared>().0.lock().unwrap().update_failed = None;
+    match fetch_update(&app).await {
+        Ok(Some(_)) => {
+            install_update_inner(&app);
+            // Only reached when the installer couldn't be started.
+            "error".into()
+        }
+        Ok(None) => "latest".into(),
+        Err(e) => {
+            update_log(&app, &format!("retry failed: {e}"));
+            "error".into()
+        }
+    }
 }
 
 /// Mini player: the window becomes a small bar that stays on top (bottom-right of the screen),
@@ -534,6 +645,9 @@ pub fn run() {
             set_language,
             get_update,
             install_update,
+            get_update_failed,
+            dismiss_update_failed,
+            retry_update,
             take_electron_storage,
             finish_electron_migration,
             get_system_volume,
@@ -566,6 +680,7 @@ pub fn run() {
             setup_tray(&handle)?;
             create_window(&handle, hidden)?;
             if !cfg!(debug_assertions) {
+                check_last_update(&handle);
                 spawn_update_checks(handle);
             }
             Ok(())

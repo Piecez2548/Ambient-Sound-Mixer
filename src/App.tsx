@@ -3,6 +3,7 @@ import type { CreateTab } from './components/CreateModal';
 import { MixerPanel } from './components/MixerPanel';
 import { TemplatesPanel } from './components/TemplatesPanel';
 import { TitleBar } from './components/TitleBar';
+import { UpdateFailed } from './components/UpdateFailed';
 import { YouTubeChannel } from './components/YouTubeChannel';
 import type { RoutinesTab } from './components/RoutinesModal';
 import { formatClock } from './lib/clock';
@@ -202,6 +203,8 @@ export default function App() {
           );
         })}
       </div>
+
+      <UpdateFailed update={update} onNotify={setToast} />
 
       {toast && (
         <div className="toast" role="status">

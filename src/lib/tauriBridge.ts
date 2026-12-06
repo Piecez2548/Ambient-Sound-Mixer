@@ -51,6 +51,11 @@ export async function installTauriBridge(): Promise<void> {
     onUpdateReady: (cb: (v: string) => void) => on<string>('update-ready', cb),
     getUpdate: () => invoke<string | null>('get_update'),
     installUpdate: () => void invoke('install_update'),
+    /** The version the last update should have brought, when the app is still older. */
+    getUpdateFailed: () => invoke<string | null>('get_update_failed'),
+    onUpdateFailed: (cb: (v: string) => void) => on<string>('update-failed', cb),
+    dismissUpdateFailed: () => void invoke('dismiss_update_failed'),
+    retryUpdate: () => invoke<'installing' | 'latest' | 'error'>('retry_update'),
     setLanguage: (lang: string) => void invoke('set_language', { lang: String(lang) }),
     /** Windows master volume, 0–1, so the player's slider is the same as Windows'. */
     getSystemVolume: () => invoke<{ volume: number; muted: boolean } | null>('get_system_volume'),
