@@ -131,6 +131,10 @@
 .import-list { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .import-list li b { font-weight: 600; margin-right: 8px; }
 .import-list li span { color: var(--muted, rgba(255, 255, 255, 0.55)); }
+.import-same { margin: 0; padding: 8px 12px; border-radius: 8px; font-size: 13px; background: rgba(250, 204, 21, 0.1); color: #fde68a; }
+.import-merge { display: flex; gap: 8px; align-items: center; }
+.import-merge select { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.06); color: inherit; font: inherit; font-size: 13px; }
+.import-merge select option { background: #16171d; }
 .import-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 @media (max-width: 560px) {
   .share-qr-wrap { flex-direction: column; text-align: center; }

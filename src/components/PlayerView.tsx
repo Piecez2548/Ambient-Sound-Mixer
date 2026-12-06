@@ -719,11 +719,21 @@ export function PlayerView({ player }: { player: Player }) {
       {incoming && (
         <SharedPlaylistDialog
           shared={incoming}
+          playlists={library.playlists}
           onClose={() => setIncoming(null)}
           onAdd={() => {
             const p = library.create(incoming.name, incoming.tracks);
             setIncoming(null);
             setView({ kind: 'playlist', id: p.id });
+          }}
+          onOpen={(id) => {
+            setIncoming(null);
+            setView({ kind: 'playlist', id });
+          }}
+          onMerge={(id) => {
+            library.addTracks(id, incoming.tracks);
+            setIncoming(null);
+            setView({ kind: 'playlist', id });
           }}
         />
       )}

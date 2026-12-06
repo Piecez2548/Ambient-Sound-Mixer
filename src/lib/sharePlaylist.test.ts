@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Track } from '../state/usePlayer';
-import { buildPlaylistUrl, readSharedPlaylist, shareableCount } from './sharePlaylist';
+import { buildPlaylistUrl, findSamePlaylist, readSharedPlaylist, shareableCount } from './sharePlaylist';
 
 const yt: Track = { id: 'yt:abcdefghijk', title: 'นายหญิง', artist: 'PHUMIN', cover: 'x', url: '', videoId: 'abcdefghijk', duration: 212.4, source: 'YouTube' };
 const au: Track = { id: 'audius:Q1w2', title: 'Rain', artist: 'Lo', cover: 'https://img/a.jpg', url: 'https://api.audius.co/v1/tracks/Q1w2/stream', duration: 90, source: 'Audius' };
@@ -43,5 +43,20 @@ describe('playlist share links', () => {
     expect((await readSharedPlaylist(new URL(url).hash))!.tracks).toHaveLength(300);
     const plain = btoa(JSON.stringify({ v: 1, n: 'big', t: many.map((t) => ['y', t.videoId, t.title, t.artist, 212]) }));
     expect(url.length).toBeLessThan(plain.length / 2);
+  });
+});
+
+describe('findSamePlaylist', () => {
+  const lib = [
+    { id: 'p1', name: 'Other', tracks: [yt] },
+    { id: 'p2', name: 'Mine', tracks: [au, file, yt] },
+  ];
+  it('finds a playlist with the same songs in any order, ignoring your own files', () => {
+    expect(findSamePlaylist(lib, [yt, au])?.id).toBe('p2');
+  });
+  it('finds nothing when the songs differ or the list is empty', () => {
+    expect(findSamePlaylist(lib, [yt, au, sp])).toBeUndefined();
+    expect(findSamePlaylist(lib, [au])).toBeUndefined();
+    expect(findSamePlaylist(lib, [])).toBeUndefined();
   });
 });

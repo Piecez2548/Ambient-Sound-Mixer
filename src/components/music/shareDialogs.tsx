@@ -1,8 +1,9 @@
 // The two playlist-sharing dialogs: sending a link (with a QR code to open it on a phone) and
 // receiving one (what's in it, before it's added to Your Library).
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import type { SharedPlaylist } from '../../lib/sharePlaylist';
+import { findSamePlaylist, type SharedPlaylist } from '../../lib/sharePlaylist';
+import type { Track } from '../../state/usePlayer';
 import { Modal } from '../Modal';
 import { Mosaic, fmt, useText } from './common';
 
@@ -63,9 +64,33 @@ export function ShareLinkDialog({ title, url, note, onClose }: { title: string; 
   );
 }
 
-export function SharedPlaylistDialog({ shared, onAdd, onClose }: { shared: SharedPlaylist; onAdd: () => void; onClose: () => void }) {
+interface LibraryPlaylist {
+  id: string;
+  name: string;
+  tracks: Track[];
+}
+
+export function SharedPlaylistDialog({
+  shared,
+  playlists,
+  onAdd,
+  onOpen,
+  onMerge,
+  onClose,
+}: {
+  shared: SharedPlaylist;
+  playlists: LibraryPlaylist[];
+  onAdd: () => void;
+  onOpen: (id: string) => void;
+  onMerge: (id: string) => void;
+  onClose: () => void;
+}) {
   const x = useText();
   const { name, tracks } = shared;
+  const same = useMemo(() => findSamePlaylist(playlists, tracks), [playlists, tracks]);
+  const [target, setTarget] = useState('');
+  const into = playlists.find((p) => p.id === target);
+  const fresh = into ? tracks.filter((t) => !into.tracks.some((o) => o.id === t.id)).length : 0;
   const total = tracks.reduce((s, t) => s + (t.duration ?? 0), 0);
   const more = tracks.length - PREVIEW;
   return (
@@ -90,13 +115,42 @@ export function SharedPlaylistDialog({ shared, onAdd, onClose }: { shared: Share
           ))}
         </ol>
         {more > 0 && <p className="hint">{x.andMore.replace('{n}', String(more))}</p>}
+        {same && <p className="import-same">{x.importSame.replace('{name}', same.name)}</p>}
+        {playlists.length > 0 && (
+          <div className="import-merge">
+            <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label={x.mergeInto}>
+              <option value="">{x.mergeInto}</option>
+              {playlists.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            {into && (
+              <button type="button" className="btn-outline" disabled={fresh === 0} onClick={() => onMerge(into.id)}>
+                {fresh > 0 ? x.mergeAdd.replace('{n}', String(fresh)) : x.mergeNone}
+              </button>
+            )}
+          </div>
+        )}
         <div className="import-actions">
           <button type="button" className="btn-outline" onClick={onClose}>
             {x.notNow}
           </button>
-          <button type="button" className="btn-primary" onClick={onAdd} autoFocus>
-            {x.importAdd}
-          </button>
+          {same ? (
+            <>
+              <button type="button" className="btn-outline" onClick={onAdd}>
+                {x.importCopy}
+              </button>
+              <button type="button" className="btn-primary" onClick={() => onOpen(same.id)} autoFocus>
+                {x.openExisting}
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn-primary" onClick={onAdd} autoFocus>
+              {x.importAdd}
+            </button>
+          )}
         </div>
       </div>
     </Modal>

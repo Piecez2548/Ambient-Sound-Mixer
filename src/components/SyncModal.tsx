@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Copy, Link, LoaderCircle, RefreshCw, ShieldCheck, Trash2, Unlink } from 'lucide-react';
-import QRCode from 'qrcode';
 import { useI18n, type Key } from '../i18n';
 import { formatCode, normalizeCode, syncLink } from '../lib/sync';
 import { APP_VERSION, IS_APP } from '../lib/version';
@@ -121,9 +120,15 @@ function Linked({ sync, onNotify }: { sync: Sync; onNotify: (m: string) => void 
   const [qr, setQr] = useState<string | null>(null);
 
   useEffect(() => {
-    QRCode.toString(syncLink(code), { type: 'svg', margin: 1, color: { dark: '#0a0b10', light: '#ffffff' } })
-      .then(setQr)
-      .catch(() => setQr(null));
+    let live = true;
+    // Loaded only when a code is shown: the QR library isn't part of the first download.
+    void import('qrcode')
+      .then((QRCode) => QRCode.toString(syncLink(code), { type: 'svg', margin: 1, color: { dark: '#0a0b10', light: '#ffffff' } }))
+      .then((svg) => live && setQr(svg))
+      .catch(() => live && setQr(null));
+    return () => {
+      live = false;
+    };
   }, [code]);
 
   const copy = async (text: string) => {

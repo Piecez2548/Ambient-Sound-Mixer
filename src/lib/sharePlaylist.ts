@@ -75,6 +75,19 @@ function fromRow(row: unknown): Track | null {
   return null;
 }
 
+/**
+ * A playlist in Your Library with the same songs as a shared one (in any order), so opening the
+ * same link twice doesn't make a second copy. Songs a link can't carry (your own files) are ignored.
+ */
+export function findSamePlaylist<P extends { tracks: Track[] }>(playlists: P[], tracks: Track[]): P | undefined {
+  if (!tracks.length) return undefined;
+  const want = new Set(tracks.map((t) => t.id));
+  return playlists.find((p) => {
+    const ids = new Set(p.tracks.filter((t) => toRow(t) !== null).map((t) => t.id));
+    return ids.size === want.size && [...want].every((id) => ids.has(id));
+  });
+}
+
 /** How many of these songs a link can carry (files on this device can't be shared). */
 export function shareableCount(tracks: Track[]) {
   return Math.min(canCompress() ? MAX_TRACKS : MAX_PLAIN, tracks.filter((t) => toRow(t)).length);
