@@ -452,9 +452,10 @@
   min-width: 220px;
   padding: 5px;
   border-radius: 10px;
-  background: #1c1d24;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  background: #16171d;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  opacity: 1;
 }
 .menu-pop button {
   display: flex;
@@ -475,7 +476,8 @@
   background: rgba(255, 255, 255, 0.08);
 }
 .menu-pop button:disabled {
-  opacity: 0.5;
+  opacity: 1;
+  color: rgba(255, 255, 255, 0.45);
   cursor: default;
 }
 .menu-sub {
@@ -768,6 +770,31 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
 /* A library row: the item, plus a ⋯ button that shows on hover (always on touch screens). */
 .lib-row {
   position: relative;
+}
+/* The open ⋯ menu sits above the rows below it. */
+.lib-row.menu-open {
+  z-index: 40;
+}
+/* Playlists can be dragged up and down, like the queue. */
+.lib-row[draggable='true'] .lib-item {
+  padding-left: 22px;
+}
+.lib-grip {
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: rgba(255, 255, 255, 0.3);
+  cursor: grab;
+  pointer-events: none;
+  z-index: 1;
+}
+.lib-row:hover .lib-grip {
+  color: rgba(255, 255, 255, 0.7);
+}
+.lib-row.drop {
+  box-shadow: inset 0 2px 0 var(--accent-2);
+  border-radius: 8px;
 }
 .lib-row.active .lib-item {
   background: rgba(255, 255, 255, 0.12);

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, FolderPlus, HardDrive, MoreHorizontal, PanelLeftClose, Pencil, Pin, Play, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { Download, FolderPlus, GripVertical, HardDrive, MoreHorizontal, PanelLeftClose, Pencil, Pin, Play, Plus, Trash2, X } from 'lucide-react';
 import type { Lyrics } from '../../lib/lyrics';
 import { useLyricOffset, useLyrics } from './LiveLyrics';
 import { lookupTrack, MusicError, parsePlaylistCsv, parseSongList, spotifyImport, youtubePlaylist } from '../../lib/music';
@@ -7,7 +7,7 @@ import { registerSlot } from '../../lib/videoHost';
 import { addFolder, foldersSupported, useFolders } from '../../lib/folders';
 import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
-import { ArtistName, Cover, LikedArt, Mosaic, SongRow, useText } from './common';
+import { ArtistName, Cover, LikedArt, Mosaic, SongRow, useText, type RowDrag } from './common';
 import { usePrompts } from './prompts';
 import type { View } from './pages';
 import { Modal } from '../Modal';
@@ -135,9 +135,10 @@ export function LibraryPanel({
               ]}
             />
           )}
-          {library.playlists.map((p) => (
+          {library.playlists.map((p, i) => (
             <LibRow
               key={p.id}
+              drag={{ index: i, onMove: library.movePlaylist }}
               active={selected === p.id}
               onOpen={() => open({ kind: 'playlist', id: p.id })}
               art={<Mosaic tracks={p.tracks} cover={p.cover} className="thumb" />}
@@ -236,11 +237,13 @@ interface RowAction {
   danger?: boolean;
   disabled?: boolean;
 }
+let libDragFrom = -1;
 function LibRow({
-  active, onOpen, art, title, sub, actions,
-}: { active: boolean; onOpen: () => void; art: ReactNode; title: string; sub: string; actions: RowAction[] }) {
+  active, onOpen, art, title, sub, actions, drag,
+}: { active: boolean; onOpen: () => void; art: ReactNode; title: string; sub: string; actions: RowAction[]; drag?: RowDrag }) {
   const x = useText();
   const [menu, setMenu] = useState(false);
+  const [over, setOver] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
@@ -256,12 +259,39 @@ function LibRow({
   return (
     <div
       ref={ref}
-      className={`lib-row ${active ? 'active' : ''} ${menu ? 'menu-open' : ''}`}
+      className={`lib-row ${active ? 'active' : ''} ${menu ? 'menu-open' : ''} ${over ? 'drop' : ''}`}
       onContextMenu={(e) => {
         e.preventDefault();
         setMenu(true);
       }}
+      {...(drag && {
+        draggable: true,
+        onDragStart: (e: DragEvent) => {
+          libDragFrom = drag.index;
+          setMenu(false);
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(drag.index));
+        },
+        onDragOver: (e: DragEvent) => {
+          if (libDragFrom < 0) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          setOver(true);
+        },
+        onDragLeave: () => setOver(false),
+        onDrop: (e: DragEvent) => {
+          e.preventDefault();
+          setOver(false);
+          if (libDragFrom >= 0) drag.onMove(libDragFrom, drag.index);
+          libDragFrom = -1;
+        },
+        onDragEnd: () => {
+          libDragFrom = -1;
+          setOver(false);
+        },
+      })}
     >
+      {drag && <GripVertical size={14} className="grip lib-grip" />}
       <button className="lib-item" onClick={onOpen}>
         {art}
         <span className="track-text">

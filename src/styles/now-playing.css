@@ -242,6 +242,18 @@
   font-size: 12px;
   cursor: pointer;
 }
+/* Sleep timer: four chips in a row, "end of this song" across the full width under them. */
+.rp-chips.rp-sleep {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rp-chips.rp-sleep button {
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+.rp-chips.rp-sleep button:last-child {
+  grid-column: 1 / -1;
+}
 .rp-chips button:hover {
   border-color: rgba(255, 255, 255, 0.35);
 }
@@ -393,7 +405,8 @@
 /* The rows inside follow a beat behind, so the panel doesn't arrive as one block. */
 .queue-panel .lib-row,
 .right-panel .rp-body section {
-  animation: panel-row-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  /* backwards, not both: a transform left on every row would let the next row paint over a ⋯ menu. */
+  animation: panel-row-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 .queue-panel .lib-row:nth-child(2),
 .right-panel .rp-body section:nth-child(2) {

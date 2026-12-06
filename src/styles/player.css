@@ -246,7 +246,8 @@
   border: 0;
   background: transparent;
   color: rgba(255, 255, 255, 0.72);
-  padding: 9px;
+  /* No padding: the button has a fixed size (mixer.css), and padding pushed a bigger icon off centre. */
+  padding: 0;
   border-radius: 999px;
   cursor: pointer;
   display: inline-grid;

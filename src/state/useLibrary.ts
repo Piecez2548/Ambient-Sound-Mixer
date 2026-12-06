@@ -77,14 +77,25 @@ export function useLibrary() {
     );
   }, []);
 
+  /** Drag a playlist to another place in Your Library. */
+  const movePlaylist = useCallback((from: number, to: number) => {
+    setPlaylists((l) => {
+      if (from === to || from < 0 || to < 0 || from >= l.length || to >= l.length) return l;
+      const next = [...l];
+      const [p] = next.splice(from, 1);
+      next.splice(to, 0, p);
+      return next;
+    });
+  }, []);
+
   /** When a Spotify song gets matched to a YouTube video, remember that in every playlist holding it. */
   const updateTrack = useCallback((track: Track) => {
     setPlaylists((l) => l.map((p) => (p.tracks.some((t) => t.id === track.id) ? { ...p, tracks: p.tracks.map((t) => (t.id === track.id ? track : t)) } : p)));
   }, []);
 
   return useMemo(
-    () => ({ playlists, create, rename, remove, restore, setTracks, addTracks, removeTrack, moveTrack, updateTrack }),
-    [playlists, create, rename, remove, restore, setTracks, addTracks, removeTrack, moveTrack, updateTrack],
+    () => ({ playlists, create, rename, remove, restore, setTracks, addTracks, removeTrack, moveTrack, movePlaylist, updateTrack }),
+    [playlists, create, rename, remove, restore, setTracks, addTracks, removeTrack, moveTrack, movePlaylist, updateTrack],
   );
 }
 

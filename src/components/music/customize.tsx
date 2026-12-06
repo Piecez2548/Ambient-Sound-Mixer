@@ -105,7 +105,7 @@ export function CustomizeBody({ player, nowStyle, onStyle, subs, onSubs, bg, onP
           {x.sleep}
           {sleepText && <span className="rp-status"> · {sleepText}</span>}
         </h3>
-        <div className="rp-chips">
+        <div className="rp-chips rp-sleep">
           <button className={!player.sleep ? 'on' : ''} onClick={() => player.setSleep(null)}>
             {x.off}
           </button>
