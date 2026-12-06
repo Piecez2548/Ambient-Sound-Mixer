@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Clock, Download, FolderOpen, Heart, ListX, Music, Pencil, Search, Share2, Shuffle, Trash2, X } from 'lucide-react';
+import { Check, Clock, Download, FolderOpen, Heart, ListX, Music, Pencil, ScanSearch, Search, Share2, Shuffle, Trash2, X } from 'lucide-react';
 import { audiusSearch, audiusTrending } from '../../lib/audius';
 import { artistTracks, MusicError, youtubeChart, youtubeSearch } from '../../lib/music';
 import { duplicateCount, withoutDuplicates } from '../../lib/duplicates';
@@ -11,6 +11,8 @@ import type { Library } from '../../state/useLibrary';
 import { ArtistName, Card, Cover, LikedArt, Mosaic, PlayGlyph, SongRow, useText } from './common';
 import { usePrompts } from './prompts';
 import { ShareLinkDialog } from './shareDialogs';
+import { applyFixes, HealthDialog } from './healthDialog';
+import { MadeForYou } from './madeForYou';
 
 export type View =
   | { kind: 'now' }
@@ -18,7 +20,9 @@ export type View =
   | { kind: 'search' }
   | { kind: 'playlist'; id: string } // 'liked' = Liked Songs
   | { kind: 'list'; title: string; note?: string; tracks: Track[] }
-  | { kind: 'artist'; name: string };
+  | { kind: 'artist'; name: string }
+  | { kind: 'recap' }
+  | { kind: 'folders' };
 
 interface PageProps {
   player: Player;
@@ -30,7 +34,7 @@ interface PageProps {
 let chartCache: Track[] | null = null;
 let audiusCache: Track[] | null = null;
 
-export function HomePage({ player, library, open }: PageProps) {
+export function HomePage({ player, library, open, onBlend }: PageProps & { onBlend: () => void }) {
   const x = useText();
   const [chart, setChart] = useState<Track[] | null>(chartCache);
   const [trending, setTrending] = useState<Track[] | null>(audiusCache);
@@ -86,6 +90,7 @@ export function HomePage({ player, library, open }: PageProps) {
         ))}
       </div>
       {row(x.recent, player.history)}
+      <MadeForYou player={player} library={library} open={open} onBlend={onBlend} />
       <MonthStats player={player} open={open} />
       {row(x.chart, chart, x.chartNote)}
       {chart === null && <p className="hint">{x.loadingStart}</p>}
@@ -131,6 +136,9 @@ function MonthStats({ player, open }: { player: Player; open: (v: View) => void 
             {x.statsPlays.replace('{n}', String(s.plays))} · {x.statsTime.replace('{h}', String(h)).replace('{m}', String(m))}
           </span>
         )}
+        <button className="link-btn" onClick={() => open({ kind: 'recap' })}>
+          {x.recapOpen}
+        </button>
       </header>
       {s.plays === 0 ? (
         <p className="hint">{x.statsEmpty}</p>
@@ -410,6 +418,9 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
     setSharing({ url, note }); // computers: the link (copied) and a QR code to open it on a phone
   };
   const [sharing, setSharing] = useState<{ url: string; note: string } | null>(null);
+  // Check for songs whose video can't be played any more (your own lists only).
+  const [checking, setChecking] = useState(false);
+  const canCheck = (isLiked || Boolean(pl)) && tracks.some((t) => t.videoId);
 
   return (
     <div className="page page-playlist">
@@ -501,7 +512,30 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
             )}
           </>
         )}
+        {canCheck && (
+          <button className="icon-btn" title={x.healthCheck} aria-label={x.healthCheck} onClick={() => setChecking(true)}>
+            <ScanSearch size={19} />
+          </button>
+        )}
         {sharing && <ShareLinkDialog title={title} url={sharing.url} note={sharing.note} onClose={() => setSharing(null)} />}
+        {checking && (
+          <HealthDialog
+            title={title}
+            tracks={tracks}
+            onClose={() => setChecking(false)}
+            onApply={(fixes, dropMissing) => {
+              setChecking(false);
+              const before = isLiked ? player.likedTracks : pl!.tracks;
+              const after = applyFixes(before, fixes, dropMissing);
+              const n = before.filter((t) => fixes.has(t.id) && (fixes.get(t.id) || dropMissing)).length;
+              if (isLiked) player.restoreLiked(after);
+              else library.setTracks(pl!.id, after);
+              // The same songs in your other playlists get the new video too.
+              for (const f of fixes.values()) if (f) library.updateTrack(f);
+              undoable(x.healthFixed.replace('{n}', String(n)), () => (isLiked ? player.restoreLiked(before) : library.setTracks(pl!.id, before)));
+            }}
+          />
+        )}
         {copied && (
           <span className="pl-copied" role="status">
             {copied}

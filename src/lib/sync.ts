@@ -23,6 +23,7 @@ export const SYNC_KEYS = [
   'asm:player:playlists',
   'asm:player:history',
   'asm:player:mvSync', // subtitle timing you set for music videos
+  'asm:player:hidden', // songs you're not interested in
 ] as const;
 export type SyncKey = (typeof SYNC_KEYS)[number];
 export const isSyncKey = (k: string): k is SyncKey => (SYNC_KEYS as readonly string[]).includes(k);
@@ -69,10 +70,10 @@ export const syncLink = (code: string) => `${SYNC_SITE}#sync=${formatCode(code)}
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-async function sha256(text: string) {
+export async function sha256(text: string) {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
 }
-const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+export const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 function toB64(b: Uint8Array) {
   let s = '';
   b.forEach((x) => (s += String.fromCharCode(x)));
@@ -80,7 +81,7 @@ function toB64(b: Uint8Array) {
 }
 const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
-interface Keys {
+export interface Keys {
   id: string;
   key: CryptoKey;
 }
@@ -91,7 +92,7 @@ async function deriveKeys(code: string): Promise<Keys> {
   return { id, key };
 }
 
-async function encrypt(keys: Keys, data: unknown) {
+export async function encrypt(keys: Keys, data: unknown) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, keys.key, enc.encode(JSON.stringify(data))));
   const out = new Uint8Array(iv.length + ct.length);
@@ -100,7 +101,7 @@ async function encrypt(keys: Keys, data: unknown) {
   return toB64(out);
 }
 
-async function decrypt<T>(keys: Keys, blob: string): Promise<T> {
+export async function decrypt<T>(keys: Keys, blob: string): Promise<T> {
   const bytes = fromB64(blob);
   const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, keys.key, bytes.slice(12));
   return JSON.parse(dec.decode(plain)) as T;

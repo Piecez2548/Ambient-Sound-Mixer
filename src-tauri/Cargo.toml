@@ -1,6 +1,6 @@
 [package]
 name = "ambient-sound-mixer"
-version = "0.9.22"
+version = "0.9.23"
 description = "Music player and ambient sound mixer"
 authors = ["Piecez2548"]
 edition = "2021"
@@ -16,14 +16,18 @@ tauri-build = { version = "2.8.0", features = [] }
 [dependencies]
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
-tauri = { version = "2.13.0", features = ["tray-icon", "image-png"] }
+tauri = { version = "2.13.0", features = ["tray-icon", "image-png", "protocol-asset"] }
+tauri-plugin-opener = "2"
+
+# Windows only: tray, shortcuts, start with Windows, updates, the local server for YouTube,
+# folder picker, moving over from the Electron app. The Android app is just the web app.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-localhost = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
-tauri-plugin-opener = "2"
 rusty-leveldb = "4.0.2"
 
 [target.'cfg(windows)'.dependencies]

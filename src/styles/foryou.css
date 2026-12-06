@@ -1,0 +1,254 @@
+/* "Made for you" mixes, Blend, the listening recap, and hidden songs in Customize. */
+.month-stats header,
+.made-for-you header {
+  gap: 12px;
+}
+.month-stats header h3,
+.made-for-you header h3 {
+  margin-right: auto;
+}
+
+/* Mix cards: the covers, with the mix's name on a coloured band. */
+.mix-art {
+  position: relative;
+}
+.mix-tag {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18px 10px 8px;
+  border-radius: 0 0 8px 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: linear-gradient(transparent, var(--mix, rgba(91, 43, 214, 0.92)));
+  pointer-events: none;
+}
+.card:nth-child(1) .mix-daily { --mix: rgba(91, 43, 214, 0.92); }
+.card:nth-child(2) .mix-daily { --mix: rgba(214, 43, 120, 0.92); }
+.card:nth-child(3) .mix-daily { --mix: rgba(22, 150, 120, 0.92); }
+.card:nth-child(4) .mix-daily { --mix: rgba(210, 120, 20, 0.92); }
+.mix-discover { --mix: rgba(30, 120, 220, 0.92); }
+.mix-repeat { --mix: rgba(200, 50, 60, 0.92); }
+.mix-rediscover { --mix: rgba(120, 90, 200, 0.92); }
+
+.blend-art {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  color: #fff;
+  background: linear-gradient(135deg, #ff4d8d, #7c3aed 55%, #1e90ff);
+}
+.blend-art span {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+/* Blend dialogs */
+.blend-invite {
+  display: grid;
+  gap: 14px;
+}
+.blend-invite .btn-primary {
+  justify-self: start;
+}
+.blend-match b {
+  display: block;
+  font-size: 20px;
+  margin-bottom: 6px;
+}
+.blend-match i {
+  display: block;
+  width: 180px;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #ff4d8d, var(--accent)) 0 0 / var(--p) 100% no-repeat, rgba(255, 255, 255, 0.12);
+}
+.blend-h {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.6);
+}
+.blend-artists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.blend-artists span {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.blend-dialog .import-actions {
+  flex-wrap: wrap;
+}
+.blend-dialog .import-actions .btn-outline svg {
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+
+/* Recap page */
+.recap-periods {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 18px;
+  scrollbar-width: thin;
+}
+.recap-periods .chip {
+  cursor: pointer;
+  flex: none;
+}
+.recap-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  padding: 26px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #5b2bd6, #1d1640 60%, rgba(10, 11, 16, 0.6));
+  margin-bottom: 16px;
+}
+.recap-persona small {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.recap-persona h2 {
+  margin: 6px 0 8px;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.recap-persona p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.82);
+}
+.recap-numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 20px;
+  align-content: center;
+}
+.recap-numbers b {
+  display: block;
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.recap-numbers small {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.65);
+}
+.recap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+.recap-peak-h {
+  margin-top: 20px !important;
+}
+.recap-hours {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 64px;
+}
+.recap-hours i {
+  flex: 1;
+  border-radius: 2px 2px 0 0;
+  background: rgba(255, 255, 255, 0.18);
+}
+.recap-hours i.peak {
+  background: var(--accent);
+}
+@media (max-width: 860px) {
+  .recap-hero {
+    grid-template-columns: 1fr;
+    padding: 20px;
+  }
+}
+
+/* Customize: songs you said you're not interested in. */
+.rp-hidden {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px;
+  flex-wrap: wrap;
+}
+.rp-hidden .rp-toggle-text {
+  flex: 1;
+  min-width: 0;
+}
+.rp-hidden .pill-btn {
+  margin-left: 29px;
+}
+
+/* ---------- songs that can't play (healthDialog) ---------- */
+.health-dialog { display: flex; flex-direction: column; gap: 12px; min-width: min(440px, 80vw); }
+.health-dialog > p { margin: 0; }
+.health-list { max-height: 260px; overflow: auto; }
+.health-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.health-list li em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--muted, rgba(255, 255, 255, 0.55)); }
+.health-list li em.ok { color: #1ed760; }
+.health-list li em.none { color: #ff8a80; }
+.health-ok { color: #1ed760; }
+.health-error { color: #ff8a80; }
+.health-drop { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+
+/* Music on this computer */
+.folder-art{display:grid;place-items:center;background:linear-gradient(135deg,#2a6f5e,#1d3b52);color:#fff}
+.folder-note{margin:0 0 10px}
+.folder-chips{flex-wrap:wrap;gap:6px}
+.folder-chip{display:inline-flex;align-items:center;border-radius:999px;background:var(--chip-bg,rgba(255,255,255,.08))}
+.folder-chip.active{outline:1px solid currentColor}
+.folder-chip button{background:none;border:0;color:inherit;padding:6px 8px;cursor:pointer}
+.folder-chip button:first-child{padding-left:12px}
+.folder-chip button:disabled{opacity:.4;cursor:default}
+
+/* ---------- Phone remote ---------- */
+.remote-status { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-weight: 600; color: var(--muted, #a1a1aa); }
+.remote-status.on { color: #4ade80; }
+.remote-actions { display: flex; justify-content: flex-end; }
+
+.rm-page {
+  min-height: 100dvh; max-width: 480px; margin: 0 auto; padding: 18px 22px 32px; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 18px; color: #fff;
+  background: radial-gradient(circle at 50% 0%, #2a2350 0%, #0a0b10 70%);
+  font-family: inherit; -webkit-tap-highlight-color: transparent;
+}
+.rm-head { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 13px; opacity: 0.7; letter-spacing: 0.02em; }
+.rm-msg { margin: auto 0; text-align: center; font-size: 17px; line-height: 1.5; opacity: 0.85; }
+.rm-error { margin: 0; padding: 8px 12px; border-radius: 10px; background: rgba(248, 113, 113, 0.15); color: #fca5a5; font-size: 13px; text-align: center; }
+.rm-page > .rm-art { width: 100%; aspect-ratio: 1; border-radius: 14px; object-fit: cover; background: #1c1d26; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5); }
+.rm-meta { display: flex; align-items: center; gap: 12px; }
+.rm-text { flex: 1; min-width: 0; }
+.rm-text h1 { margin: 0; font-size: 22px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rm-text p { margin: 4px 0 0; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm-page button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0; font: inherit; }
+.rm-page button:disabled { opacity: 0.35; cursor: default; }
+.rm-like { padding: 8px !important; opacity: 0.8; }
+.rm-like.on { color: var(--accent, #8b5cf6); opacity: 1; }
+.rm-page input[type='range'] { width: 100%; accent-color: #fff; height: 28px; margin: 0; }
+.rm-times { display: flex; justify-content: space-between; font-size: 12px; opacity: 0.65; font-variant-numeric: tabular-nums; }
+.rm-controls { display: flex; align-items: center; justify-content: space-evenly; }
+.rm-controls button { padding: 10px !important; }
+.rm-play { width: 76px; height: 76px; border-radius: 50% !important; background: #fff !important; color: #0a0b10 !important; display: grid; place-items: center; }
+.rm-volume { display: flex; align-items: center; gap: 12px; opacity: 0.85; }
+.rm-next h2 { font-size: 15px; margin: 6px 0 8px; opacity: 0.8; }
+.rm-next button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 4px !important; border-radius: 10px; text-align: left; }
+.rm-next button:active { background: rgba(255, 255, 255, 0.08); }
+.rm-next .rm-art { width: 46px; height: 46px; border-radius: 6px; object-fit: cover; flex: none; background: #1c1d26; }
+.rm-next span { display: flex; flex-direction: column; min-width: 0; }
+.rm-next b, .rm-next small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rm-next b { font-weight: 600; font-size: 14px; }
+.rm-next small { opacity: 0.6; font-size: 12px; }

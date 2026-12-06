@@ -1,12 +1,16 @@
-// The music player's one YouTube player. YouTube's rules want the video visible (no hidden
+// The music player's YouTube player. YouTube's rules want the video visible (no hidden
 // audio-only playback), so it sits in a fixed layer laid over whichever "video slot" is on
 // screen: the Now Playing card, the full Now Playing view, or a small corner player otherwise.
 // Moving an iframe in the DOM would reload it, so the layer moves instead.
+// The layer holds two players, one over the other: the one on screen (getPlayer) and a standby
+// one (getStandby) that the next song starts in when songs crossfade (swapPlayers).
 import { loadYouTubeApi } from './ytPlayer';
 
 let host: HTMLDivElement | null = null;
-let player: YT.Player | null = null;
-let playerPromise: Promise<YT.Player> | null = null;
+const layers: HTMLDivElement[] = [];
+const players: (YT.Player | null)[] = [null, null];
+const promises: (Promise<YT.Player> | null)[] = [null, null];
+let active = 0;
 const slots: HTMLElement[] = [];
 let frame = 0;
 let shown = false;
@@ -23,8 +27,14 @@ function ensureHost() {
   host = document.createElement('div');
   host.className = 'yt-music-host';
   host.setAttribute('aria-hidden', 'false');
-  const mount = document.createElement('div');
-  host.appendChild(mount);
+  for (let i = 0; i < 2; i++) {
+    const layer = document.createElement('div');
+    layer.className = 'yt-layer';
+    Object.assign(layer.style, { zIndex: i === active ? '2' : '1', opacity: i === active ? '1' : '0' });
+    layer.appendChild(document.createElement('div'));
+    host.appendChild(layer);
+    layers.push(layer);
+  }
   document.body.appendChild(host);
   // Slots move when the window resizes, a list scrolls, or something animates (panels sliding,
   // the coverflow turning): follow them frame by frame then, and otherwise check now and again.
@@ -128,7 +138,7 @@ function applyCaptions(p: YT.Player) {
 export function setYouTubeCaptions(on: boolean) {
   if (captionsOff === !on) return;
   captionsOff = !on;
-  if (player) applyCaptions(player);
+  for (const p of players) if (p) applyCaptions(p);
 }
 
 /** A place on screen where the video should appear. Returns a cleanup function. */
@@ -162,14 +172,55 @@ export function setVideoEvents(e: VideoEvents) {
   events = e;
 }
 
+/** Events from the standby player (while it gets the next song ready); the one on screen reports to setVideoEvents. */
+let standbyEvents: VideoEvents = { onState: () => {}, onError: () => {} };
+export function setStandbyEvents(e: VideoEvents) {
+  standbyEvents = e;
+}
+
+/** The player on screen. */
 export function getPlayer(): Promise<YT.Player> {
-  if (player) return Promise.resolve(player);
-  if (playerPromise) return playerPromise;
-  const h = ensureHost();
-  playerPromise = loadYouTubeApi().then(
+  return makePlayer(active);
+}
+
+/** The other player, for getting the next song ready to crossfade into. */
+export function getStandby(): Promise<YT.Player> {
+  return makePlayer(1 - active);
+}
+
+/**
+ * The standby player becomes the one on screen, its video fading in over `seconds` on top of the
+ * old one (which the caller fades out and stops). Returns the player that just left the screen.
+ */
+export function swapPlayers(seconds: number): YT.Player | null {
+  ensureHost();
+  const incoming = layers[1 - active];
+  const outgoing = layers[active];
+  Object.assign(incoming.style, { transition: 'none', opacity: '0', zIndex: '2' });
+  outgoing.style.zIndex = '1';
+  void incoming.offsetWidth; // start the fade from 0
+  Object.assign(incoming.style, { transition: `opacity ${Math.max(0.2, seconds)}s linear`, opacity: '1' });
+  const old = players[active];
+  active = 1 - active;
+  return old;
+}
+
+/** Ends a crossfade early: only the player on screen shows. */
+export function settleLayers() {
+  layers.forEach((l, i) => Object.assign(l.style, { transition: 'none', opacity: i === active ? '1' : '0', zIndex: i === active ? '2' : '1' }));
+}
+
+function makePlayer(i: number): Promise<YT.Player> {
+  const ready = players[i];
+  if (ready) return Promise.resolve(ready);
+  const pending = promises[i];
+  if (pending) return pending;
+  ensureHost();
+  const mount = layers[i].firstElementChild as HTMLElement;
+  const made = loadYouTubeApi().then(
     (YTApi) =>
       new Promise<YT.Player>((resolve) => {
-        const p = new YTApi.Player(h.firstElementChild as HTMLElement, {
+        const p = new YTApi.Player(mount, {
           width: '100%',
           height: '100%',
           playerVars: {
@@ -185,19 +236,20 @@ export function getPlayer(): Promise<YT.Player> {
           },
           events: {
             onReady: () => {
-              player = p;
+              players[i] = p;
               resolve(p);
             },
             onStateChange: (e) => {
               const s = Number(e.data);
               // Each new video brings its captions back: switch them off again (buffering / playing).
               if (captionsOff && (s === 1 || s === 3)) applyCaptions(p);
-              events.onState(s);
+              (i === active ? events : standbyEvents).onState(s);
             },
-            onError: (e) => events.onError(Number(e.data)),
+            onError: (e) => (i === active ? events : standbyEvents).onError(Number(e.data)),
           },
         });
       }),
   );
-  return playerPromise;
+  promises[i] = made;
+  return made;
 }

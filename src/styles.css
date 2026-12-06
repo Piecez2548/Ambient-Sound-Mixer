@@ -7,3 +7,4 @@
 @import './styles/month.css'; /* Your month in music (Home) */
 @import './styles/phone.css'; /* Phones: the mobile layout */
 @import './styles/extras.css'; /* Subtitle timing, recent searches, playlist share */
+@import './styles/foryou.css'; /* Made for you, Blend, listening recap */

@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { LANGS, useI18n } from '../i18n';
 import type { UpdateState } from '../state/useUpdate';
 import type { Sync } from '../state/useSync';
-import { APP_VERSION } from '../lib/version';
+import { APP_VERSION, IS_MOBILE_APP } from '../lib/version';
 import { syncErrorKey } from './SyncModal';
 
 const isElectron = Boolean((window as any).ambient?.isElectron);
-const isTauri = '__TAURI_INTERNALS__' in window;
+const isTauri = '__TAURI_INTERNALS__' in window && !IS_MOBILE_APP;
 
 // The Tauri window is frameless (one bar, like the Electron app had), so it draws its own
 // minimise / maximise / close buttons. Closing goes through the app's close-to-tray logic.

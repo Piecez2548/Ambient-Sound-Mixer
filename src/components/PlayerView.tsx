@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  Captions, Minimize, PanelRightClose, PanelRightOpen, Trash2, Heart, House, ImagePlus, Infinity as InfinityIcon, Keyboard, Library, ListMusic, Maximize2, Moon, PictureInPicture2, Maximize, MicVocal, Pin, Pause, Play, Repeat, Repeat1, Search, Shuffle,
-  SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX, Disc3,
+  Captions, Minimize, PanelRightClose, PanelRightOpen, Heart, House, Library, Maximize2, Moon, Maximize, Pin, Pause, Play, Search, SkipBack, SkipForward, Disc3,
 } from 'lucide-react';
 import { audiusTrending } from '../lib/audius';
 import { findAudioVersion, youtubeChart } from '../lib/music';
@@ -9,6 +8,7 @@ import { type Player, type Track } from '../state/usePlayer';
 import { useLibrary } from '../state/useLibrary';
 import { ArtistName, Cover, gradient, OpenArtist, useText } from './music/common';
 import { ArtistPage, HomePage, PlaylistPage, SearchPage, type View } from './music/pages';
+import { FoldersPage } from './music/folders';
 import { Modal } from './Modal';
 import { LibraryPanel, NowPlayingOverlay, ImportDialog, VideoSlot } from './music/panels';
 import { LiveLyrics, useLyrics } from './music/LiveLyrics';
@@ -16,8 +16,14 @@ import { followSlots, setYouTubeCaptions } from '../lib/videoHost';
 import { CropImage } from './music/CropImage';
 import { hasSharedPlaylist, readSharedPlaylist, type SharedPlaylist } from '../lib/sharePlaylist';
 import { SharedPlaylistDialog } from './music/shareDialogs';
+import { hasBlend, readBlend, type Taste } from '../lib/blend';
+import { BlendDialog, BlendInviteDialog } from './music/madeForYou';
+import { RecapPage } from './music/recap';
+import { RemoteDialog, useRemoteHost } from './music/remote';
+import { CustomizeBody } from './music/customize';
+import { PlayerBar } from './music/playerBar';
 import { PromptsProvider, usePromptHost } from './music/prompts';
-import { NOW_STYLES, PHONE, ProgressFill, readLS, SeekBar, TimeText, Toggle, useMedia, usePeek, writeLS, type NowStyle } from './music/playerParts';
+import { PHONE, ProgressFill, readLS, useMedia, usePeek, writeLS, type NowStyle } from './music/playerParts';
 
 
 export function PlayerView({ player }: { player: Player }) {
@@ -26,10 +32,30 @@ export function PlayerView({ player }: { player: Player }) {
   const { queue, index, current, playing } = player;
   const [view, setView] = useState<View>(() => (queue.length ? { kind: 'now' } : { kind: 'home' }));
   const [incoming, setIncoming] = useState<SharedPlaylist | null>(null);
+  const [blendIn, setBlendIn] = useState<Taste | null>(null);
+  const [blendInvite, setBlendInvite] = useState(false);
   const prompts = usePromptHost();
+  const [remoteOpen, setRemoteOpen] = useState(false);
+  useRemoteHost(player);
+  // A song whose video stopped working was given another video while playing (usePlayer): the
+  // same song in your playlists gets it too.
+  const { updateTrack } = library;
+  useEffect(() => {
+    const fixed = (e: Event) => updateTrack((e as CustomEvent<Track>).detail);
+    window.addEventListener('asm:track-fixed', fixed);
+    return () => window.removeEventListener('asm:track-fixed', fixed);
+  }, [updateTrack]);
   // Opened from a shared playlist link (#plz=… or #pl=…): ask, add it to Your Library and open it.
   useEffect(() => {
     const take = async () => {
+      if (hasBlend()) {
+        // A friend's Blend link (#blz=… or #bl=…): their taste, mixed with yours.
+        const hash = location.hash;
+        history.replaceState(null, '', location.pathname + location.search);
+        const theirs = await readBlend(hash);
+        if (theirs) setBlendIn(theirs);
+        return;
+      }
       if (!hasSharedPlaylist()) return;
       const hash = location.hash;
       history.replaceState(null, '', location.pathname + location.search);
@@ -434,7 +460,9 @@ export function PlayerView({ player }: { player: Player }) {
         </>
       ) : (
         <main className="music-main" ref={mainRef}>
-          {view.kind === 'home' && <HomePage player={player} library={library} open={open} />}
+          {view.kind === 'home' && <HomePage player={player} library={library} open={open} onBlend={() => setBlendInvite(true)} />}
+          {view.kind === 'recap' && <RecapPage player={player} library={library} open={open} />}
+          {view.kind === 'folders' && <FoldersPage player={player} library={library} />}
           {view.kind === 'search' && (
             <SearchPage player={player} library={library} open={open} onImport={() => setSpotify(true)} onFiles={() => fileRef.current?.click()} />
           )}
@@ -464,78 +492,21 @@ export function PlayerView({ player }: { player: Player }) {
               </button>
             )}
           </header>
-          <div className="rp-body">
-            <section>
-              <h3>{x.nowStyle}</h3>
-              <div className="style-tiles">
-                {NOW_STYLES.map(({ s, icon: Icon }) => (
-                  <button key={s} className={nowStyle === s ? 'active' : ''} aria-pressed={nowStyle === s} onClick={() => chooseStyle(s)}>
-                    <Icon size={20} />
-                    <span>{x.nowStyles[s]}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <section>
-              <Toggle on={subs} onChange={toggleSubs} icon={Captions} label={x.subs} note={x.subsNote} />
-              <Toggle
-                on={player.autoplay}
-                onChange={() => player.setAutoplay(!player.autoplay)}
-                icon={InfinityIcon}
-                label={x.autoplay}
-                note={x.autoplayNote}
-              />
-            </section>
-
-            {nowStyle === 'image' && (
-            <section>
-              <h3>{x.bg}</h3>
-              <div className="rp-row">
-                <button className="pill-btn" onClick={() => bgRef.current?.click()}>
-                  <ImagePlus size={14} /> {bg ? x.bgChange : x.bgPick}
-                </button>
-                {bg && (
-                  <button className="pill-btn" onClick={() => setPicture(null)}>
-                    <Trash2 size={14} /> {x.bgRemove}
-                  </button>
-                )}
-              </div>
-              <p className="rp-note">{bg ? x.bgNoteOwn : x.bgNoteAuto}</p>
-            </section>
-            )}
-
-            <section>
-              <h3>
-                {x.sleep}
-                {sleepText && <span className="rp-status"> · {sleepText}</span>}
-              </h3>
-              <div className="rp-chips">
-                <button className={!player.sleep ? 'on' : ''} onClick={() => player.setSleep(null)}>
-                  {x.off}
-                </button>
-                {[15, 30, 60].map((m) => (
-                  <button key={m} onClick={() => player.setSleep({ until: Date.now() + m * 60_000 })}>
-                    {x.min.replace('{n}', String(m))}
-                  </button>
-                ))}
-                <button className={player.sleep === 'end' ? 'on' : ''} onClick={() => player.setSleep('end')}>
-                  {x.sleepEnd}
-                </button>
-              </div>
-            </section>
-
-            <section className="rp-links">
-              {canMini && (
-                <button onClick={() => setMini(true)} title={x.miniNote}>
-                  <PictureInPicture2 size={16} /> {x.mini}
-                </button>
-              )}
-              <button onClick={() => setKeysHelp(true)}>
-                <Keyboard size={16} /> {x.shortcuts}
-              </button>
-            </section>
-          </div>
+          <CustomizeBody
+            player={player}
+            nowStyle={nowStyle}
+            onStyle={chooseStyle}
+            subs={subs}
+            onSubs={toggleSubs}
+            bg={bg}
+            onPickBg={() => bgRef.current?.click()}
+            onRemoveBg={() => setPicture(null)}
+            sleepText={sleepText}
+            canMini={canMini}
+            onMini={() => setMini(true)}
+            onRemote={() => setRemoteOpen(true)}
+            onKeys={() => setKeysHelp(true)}
+          />
         </aside>
         </div>
       ) : (
@@ -565,87 +536,21 @@ export function PlayerView({ player }: { player: Player }) {
         <input ref={bgRef} type="file" accept="image/*" hidden onChange={pickBg} />
       </div>
 
-      <footer className="player-bar">
-        <div className="seek-wrap">
-          <SeekBar player={player} total={total} />
-        </div>
-        <div className="bar-now" role="button" tabIndex={0} onClick={() => current && setNp(true)} title={x.nowPlayingView}>
-          <Cover track={current ?? undefined} className="thumb" />
-          <span className="track-text">
-            <b>{current?.title ?? x.nothing}</b>
-            <small>
-              {current ? (
-                player.resolving ? (
-                  x.finding
-                ) : (
-                  <>
-                    {current.source === 'File' ? current.artist : <ArtistName artist={current.artist} />} · {current.source === 'File' ? x.localFile : current.source}
-                  </>
-                )
-              ) : (
-                ''
-              )}
-            </small>
-          </span>
-        </div>
-        <div className="bar-controls">
-          <button className={`icon-btn ${liked ? 'on' : ''}`} onClick={() => current && player.toggleLike(current)} aria-label={liked ? x.unlike : x.like}>
-            <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
-          </button>
-          <button className={`icon-btn ${player.repeat !== 'off' ? 'on' : ''}`} onClick={player.cycleRepeat} aria-label="Repeat" title={player.repeat === 'one' ? x.repeatOne : player.repeat === 'all' ? x.repeatAll : x.repeatOff}>
-            {player.repeat === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}
-          </button>
-          <button className="icon-btn" onClick={player.prev} aria-label="Previous">
-            <SkipBack size={19} />
-          </button>
-          <button className="play-btn" onClick={() => player.setPlaying((p) => !p)} aria-label={playing ? x.pause : x.play}>
-            {playing ? <Pause size={22} /> : <Play size={22} />}
-          </button>
-          <button className="icon-btn" onClick={() => player.next()} aria-label="Next">
-            <SkipForward size={19} />
-          </button>
-          <button className="icon-btn" onClick={player.shuffle} title={x.shuffle} aria-label={x.shuffle}>
-            <Shuffle size={17} />
-          </button>
-        </div>
-        <div className="bar-right">
-          <button
-            ref={gearRef}
-            className={`icon-btn ${menu ? 'on' : ''}`}
-            title={x.settings}
-            aria-label={x.settings}
-            aria-expanded={menu}
-            onClick={() => setMenu((m) => !m)}
-          >
-            <SlidersHorizontal size={17} />
-          </button>
-          <button
-            className={`icon-btn ${subs ? 'on' : ''}`}
-            onClick={toggleSubs}
-            title={subs ? x.subsOff : x.subsOn}
-            aria-label={x.subs}
-            aria-pressed={subs}
-          >
-            <Captions size={18} />
-          </button>
-          <button className={`icon-btn ${np ? 'on' : ''}`} onClick={() => setNp((v) => !v)} title={x.lyrics} aria-label={x.lyrics}>
-            <MicVocal size={17} />
-          </button>
-          <button className={`icon-btn ${panel ? 'on' : ''}`} onClick={() => setPanel(!panel)} title={panel ? x.hidePanel : x.showPanel} aria-label={x.queue}>
-            <ListMusic size={18} />
-          </button>
-          <button className="icon-btn" onClick={toggleMute} title={player.volume === 0 ? x.unmute : x.mute} aria-label={player.volume === 0 ? x.unmute : x.mute}>
-            {player.volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />}
-          </button>
-          <input type="range" min={0} max={100} value={player.volume} onChange={(e) => player.setVolume(Number(e.target.value))} aria-label={x.volume} />
-          <button className="icon-btn" onClick={fullscreen} title={x.full} aria-label={x.full}>
-            <Maximize size={16} />
-          </button>
-          <span className="time">
-            <TimeText player={player} total={total} />
-          </span>
-        </div>
-      </footer>
+      <PlayerBar
+        player={player}
+        total={total}
+        gearRef={gearRef}
+        menu={menu}
+        onMenu={() => setMenu((m) => !m)}
+        subs={subs}
+        onSubs={toggleSubs}
+        np={np}
+        onNowPlaying={setNp}
+        panel={panel}
+        onPanel={() => setPanel(!panel)}
+        onMute={toggleMute}
+        onFullscreen={fullscreen}
+      />
 
       {np && <NowPlayingOverlay player={player} library={library} onClose={() => setNp(false)} />}
       {spotify && (
@@ -705,6 +610,7 @@ export function PlayerView({ player }: { player: Player }) {
           }}
         />
       )}
+      {remoteOpen && <RemoteDialog onClose={() => setRemoteOpen(false)} />}
       {keysHelp && (
         <Modal title={x.shortcuts} onClose={() => setKeysHelp(false)}>
           <dl className="keys-list">
@@ -744,6 +650,20 @@ export function PlayerView({ player }: { player: Player }) {
           }}
         />
       )}
+      {blendIn && (
+        <BlendDialog
+          theirs={blendIn}
+          player={player}
+          library={library}
+          onClose={() => setBlendIn(null)}
+          onSendBack={() => (setBlendIn(null), setBlendInvite(true))}
+          onSaved={(id) => {
+            setBlendIn(null);
+            setView({ kind: 'playlist', id });
+          }}
+        />
+      )}
+      {blendInvite && <BlendInviteDialog player={player} library={library} onClose={() => setBlendInvite(false)} />}
       {prompts.element}
     </div>
     </PromptsProvider>

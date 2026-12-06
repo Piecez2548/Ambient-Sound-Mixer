@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, MoreHorizontal, PanelLeftClose, Pencil, Pin, Play, Plus, Trash2, X } from 'lucide-react';
+import { Download, FolderPlus, HardDrive, MoreHorizontal, PanelLeftClose, Pencil, Pin, Play, Plus, Trash2, X } from 'lucide-react';
 import type { Lyrics } from '../../lib/lyrics';
 import { useLyricOffset, useLyrics } from './LiveLyrics';
 import { lookupTrack, MusicError, parsePlaylistCsv, parseSongList, spotifyImport, youtubePlaylist } from '../../lib/music';
 import { registerSlot } from '../../lib/videoHost';
+import { addFolder, foldersSupported, useFolders } from '../../lib/folders';
 import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
 import { ArtistName, Cover, LikedArt, Mosaic, SongRow, useText } from './common';
@@ -40,6 +41,7 @@ export function LibraryPanel({
   const [tab, setTab] = useState<'lists' | 'queue'>('lists');
   const { queue, index } = player;
   const selected = view.kind === 'playlist' ? view.id : '';
+  const folders = useFolders();
   return (
     <aside className={`queue-panel ${peeking ? 'peek' : ''} ${leaving ? 'leaving' : ''}`}>
       <header>
@@ -116,6 +118,23 @@ export function LibraryPanel({
               },
             ]}
           />
+          {foldersSupported() && (
+            <LibRow
+              active={view.kind === 'folders'}
+              onOpen={() => open({ kind: 'folders' })}
+              art={
+                <div className="thumb folder-art">
+                  <HardDrive size={20} />
+                </div>
+              }
+              title={x.folders}
+              sub={x.folderSongs.replace('{n}', String(folders.reduce((n, f) => n + f.tracks.length, 0)))}
+              actions={[
+                { label: x.play, icon: Play, disabled: !folders.some((f) => f.tracks.length), run: () => player.playList(folders.flatMap((f) => f.tracks)) },
+                { label: x.folderAdd, icon: FolderPlus, run: () => void addFolder().then((ok) => ok && open({ kind: 'folders' })) },
+              ]}
+            />
+          )}
           {library.playlists.map((p) => (
             <LibRow
               key={p.id}

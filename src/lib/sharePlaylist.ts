@@ -24,22 +24,22 @@ const MAX_TRACKS = 500;
 const MAX_PLAIN = 200;
 const TEXT = 120;
 
-type Row = (string | number | null)[];
+export type Row = (string | number | null)[];
 
-function bytesToBase64Url(bytes: Uint8Array) {
+export function bytesToBase64Url(bytes: Uint8Array) {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function base64UrlToBytes(data: string) {
+export function base64UrlToBytes(data: string) {
   const bin = atob(data.replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
-const canCompress = () => typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
+export const canCompress = () => typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
+export async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
   const out = new Blob([bytes as BlobPart]).stream().pipeThrough(stream);
   return new Uint8Array(await new Response(out).arrayBuffer());
 }
@@ -47,7 +47,7 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
 const cut = (s: string) => s.slice(0, TEXT);
 const secs = (n: unknown) => (typeof n === 'number' && n > 0 && n < 86_400 ? Math.round(n) : undefined);
 
-function toRow(t: Track): Row | null {
+export function toRow(t: Track): Row | null {
   const d = t.duration ? Math.round(t.duration) : 0;
   if (t.videoId && VIDEO_ID.test(t.videoId)) return ['y', t.videoId, cut(t.title), cut(t.artist), d];
   const audius = /^audius:(.+)$/.exec(t.id);
@@ -56,7 +56,7 @@ function toRow(t: Track): Row | null {
   return null; // a file on this device
 }
 
-function fromRow(row: unknown): Track | null {
+export function fromRow(row: unknown): Track | null {
   if (!Array.isArray(row) || typeof row[1] !== 'string' || typeof row[2] !== 'string') return null;
   const [kind, ref] = row as [string, string];
   const title = cut(row[2]);
@@ -93,10 +93,15 @@ export function shareableCount(tracks: Track[]) {
   return Math.min(canCompress() ? MAX_TRACKS : MAX_PLAIN, tracks.filter((t) => toRow(t)).length);
 }
 
+/** The public site (or this preview of it), where shared links open. */
+export function siteBase() {
+  const here = typeof location === 'undefined' ? null : location;
+  return here?.hostname.endsWith('.vercel.app') ? `${here.origin}/` : SITE;
+}
+
 /** A link to the public site that adds this playlist to whoever opens it. */
 export async function buildPlaylistUrl(name: string, tracks: Track[]) {
-  const here = typeof location === 'undefined' ? null : location;
-  const base = here?.hostname.endsWith('.vercel.app') ? `${here.origin}/` : SITE;
+  const base = siteBase();
   const zip = canCompress();
   const t = tracks.map(toRow).filter((r): r is Row => r !== null).slice(0, zip ? MAX_TRACKS : MAX_PLAIN);
   const json = new TextEncoder().encode(JSON.stringify({ v: 1, n: cut(name), t }));

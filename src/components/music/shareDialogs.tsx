@@ -11,7 +11,7 @@ import { Mosaic, fmt, useText } from './common';
 const QR_MAX = 1800;
 const PREVIEW = 6;
 
-export function ShareLinkDialog({ title, url, note, onClose }: { title: string; url: string; note: string; onClose: () => void }) {
+export function ShareLinkDialog({ title, url, note, heading, onClose }: { title: string; url: string; note: string; heading?: string; onClose: () => void }) {
   const x = useText();
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -38,7 +38,7 @@ export function ShareLinkDialog({ title, url, note, onClose }: { title: string; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
   return (
-    <Modal title={x.shareTitle} subtitle={title} onClose={onClose}>
+    <Modal title={heading ?? x.shareTitle} subtitle={title} onClose={onClose}>
       <div className="share-dialog">
         {url.length <= QR_MAX ? (
           <div className="share-qr-wrap">

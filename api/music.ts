@@ -1,6 +1,7 @@
 // Vercel Function for the music player:
 //   ?q=<text>                 YouTube song search (Music category) with durations   (101 quota units, cached 30 days)
 //   ?chart=<region>           YouTube's most popular music videos in a country      (1 quota unit, cached 6 hours)
+//   ?check=<id,id,...>        which of up to 50 videos can no longer be played        (1 quota unit, cached 1 day)
 //   ?ytlist=<link or id>      a public YouTube / YouTube Music playlist                (~1 unit per 50 songs, cached 1 hour)
 //   ?spotify=<link or uri>    a Spotify playlist or album's track list (names only; Spotify gives no audio;
 //                             Spotify only lets Premium accounts create the needed app keys)
@@ -277,6 +278,22 @@ async function spotifyList(input: string): Promise<SpotifyList> {
   return { name: p.name, owner: p.owner?.display_name ?? '', cover: imageOf(p.images), tracks };
 }
 
+// ---------- which videos still play here (1 quota unit for up to 50) ----------
+/**
+ * Of `ids`, the ones that can't be played in the app any more: removed, made private, embedding
+ * switched off, or a live stream. A video missing from YouTube's answer is gone.
+ */
+async function brokenVideos(ids: string[]): Promise<string[]> {
+  const body = await youtube('videos', { part: 'status,snippet', id: ids.join(','), maxResults: '50' });
+  const ok = new Set<string>();
+  for (const it of body.items ?? []) {
+    const s = it.status ?? {};
+    if (s.embeddable !== false && s.privacyStatus !== 'private' && s.uploadStatus !== 'rejected' && s.uploadStatus !== 'deleted' && it.snippet?.liveBroadcastContent === 'none')
+      ok.add(it.id);
+  }
+  return ids.filter((id) => !ok.has(id));
+}
+
 // ---------- handler ----------
 export function OPTIONS() {
   return new Response(null, { status: 204, headers: CORS });
@@ -292,8 +309,17 @@ export async function GET(request: Request) {
   const region = (url.searchParams.get('chart') ?? '').trim().toUpperCase();
   const sp = (url.searchParams.get('spotify') ?? '').trim().slice(0, 300);
   const ytl = (url.searchParams.get('ytlist') ?? '').trim().slice(0, 300);
+  const check = [...new Set((url.searchParams.get('check') ?? '').split(',').filter((id) => /^[\w-]{11}$/.test(id)))].slice(0, 50);
 
   try {
+    if (check.length) {
+      const key = `asm:music:v1:check:${[...check].sort().join(',')}`;
+      const hit = await cacheGet<string[]>(key);
+      if (hit) return json({ broken: hit }, 200, { 'Cache-Control': 'public, s-maxage=86400' });
+      const broken = await brokenVideos(check);
+      await cachePut(key, broken, 86400);
+      return json({ broken }, 200, { 'Cache-Control': 'public, s-maxage=86400' });
+    }
     if (q) {
       const key = `asm:music:v1:search:${q.toLowerCase()}`;
       const hit = await cacheGet<Song[]>(key);
@@ -331,7 +357,7 @@ export async function GET(request: Request) {
       await cachePut(key, list, 3600);
       return json(list, 200);
     }
-    return json({ error: 'Missing q, chart, ytlist or spotify' }, 400);
+    return json({ error: 'Missing q, chart, check, ytlist or spotify' }, 400);
   } catch (e: any) {
     return json({ error: e?.message ?? 'Error', reason: e?.reason }, e?.status ?? 500, { 'Cache-Control': 'public, s-maxage=120' });
   }

@@ -8,7 +8,7 @@ release/
 .env.*.local
 .vercel
 src-tauri/target/
-src-tauri/gen/
+src-tauri/gen/schemas/
 player/target/
 tsconfig.tsbuildinfo
 test-results/

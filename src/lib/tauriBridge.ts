@@ -1,9 +1,22 @@
 // When the app runs inside the Tauri shell, expose the same `window.ambient` API
 // the Electron preload used to provide, so the rest of the UI doesn't care which shell it's in.
 // Dynamic imports keep @tauri-apps/api out of the plain web bundle's startup path.
+import { IS_MOBILE_APP } from './version';
 export async function installTauriBridge(): Promise<void> {
   if (!('__TAURI_INTERNALS__' in window)) return;
-  const [{ invoke }, { listen }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event')]);
+  const { invoke, convertFileSrc } = await import('@tauri-apps/api/core');
+
+  // Links that would open a new window ("Watch on YouTube") go to the system browser.
+  document.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest?.('a[target="_blank"]') as HTMLAnchorElement | null;
+    if (!a || !/^https?:/.test(a.href)) return;
+    e.preventDefault();
+    void invoke('plugin:opener|open_url', { url: a.href });
+  });
+
+  // The Android app has none of the desktop commands: it works like the web app.
+  if (IS_MOBILE_APP) return;
+  const { listen } = await import('@tauri-apps/api/event');
 
   // First run after moving from the Electron app: bring over its saved sounds, volumes and
   // presets before the UI reads localStorage. Keys already set here are left alone.
@@ -45,13 +58,12 @@ export async function installTauriBridge(): Promise<void> {
     onSystemVolume: (cb: (v: { volume: number; muted: boolean }) => void) => on('system-volume', cb),
     /** Mini player: a small always-on-top window, or back to the normal one. */
     setMini: (on: boolean) => invoke('set_mini', { on }),
+    /** Music on this computer: pick a folder, list its songs, and the URL the player reads one from. */
+    pickMusicFolder: () => invoke<string | null>('pick_music_folder'),
+    scanMusicFolder: (path: string) => invoke('scan_music_folder', { path }),
+    fileUrl: (path: string) => convertFileSrc(path),
   };
 
-  // Links that would open a new window ("Watch on YouTube") go to the system browser.
-  document.addEventListener('click', (e) => {
-    const a = (e.target as HTMLElement).closest?.('a[target="_blank"]') as HTMLAnchorElement | null;
-    if (!a || !/^https?:/.test(a.href)) return;
-    e.preventDefault();
-    void invoke('plugin:opener|open_url', { url: a.href });
-  });
+  // Music folders become readable again only after a scan, so rescan them now (not when the page opens).
+  void import('./folders').then((f) => f.start());
 }

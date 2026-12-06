@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { resolveLookup, similarTracks, songKey, songRadio } from '../lib/music';
-import { addListening, playedToday, recordPlay } from '../lib/stats';
-import { getPlayer, revealForPlay, setVideoEvents, setVideoPlaying, showVideo } from '../lib/videoHost';
+import { findReplacement, markBroken, resolveLookup, similarTracks, songKey, songRadio } from '../lib/music';
+import { addListening, playedToday, playKey, readStats, recordPlay } from '../lib/stats';
+import { avoidKeys, recordSkip, tasteArtists, type HiddenSong } from '../lib/taste';
+import { getPlayer, getStandby, revealForPlay, setStandbyEvents, setVideoEvents, setVideoPlaying, settleLayers, showVideo, swapPlayers } from '../lib/videoHost';
 import { indexAfterMove, moveItem, nextIndex } from './queue';
 import { usePersistentState } from '../lib/storage';
 // A video's last second is faded to silence and skipped (VIDEO_EARLY_END in timing.ts): the next
 // song starts loading then instead of after YouTube reports the end.
-import { earlyEnd, shouldMoveOn } from '../lib/timing';
+import { crossfadeLevels, crossfadeStep, earlyEnd, shouldMoveOn } from '../lib/timing';
 
 export interface Track {
   id: string;
@@ -98,6 +99,10 @@ export function usePlayer() {
   // Both are synced between devices (lib/sync.ts); local files are left out.
   const [likedTracks, setLikedTracks] = usePersistentState<Track[]>('asm:player:likedTracks', [], keepTracks);
   const [history, setHistory] = usePersistentState<Track[]>('asm:player:history', [], keepTracks);
+  // Songs you said you're not interested in: never suggested again (synced between devices).
+  const [hidden, setHidden] = usePersistentState<HiddenSong[]>('asm:player:hidden', []);
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
   // Autoplay: when the queue runs out, keep going with similar songs (on by default, as in Spotify).
   const [autoplay, setAutoplay] = useState(() => read('asm:player:autoplay', true));
   useEffect(() => write('asm:player:autoplay', autoplay), [autoplay]);
@@ -105,6 +110,12 @@ export function usePlayer() {
   // longer fade-in made the first notes too quiet, a short fade-out ended songs abruptly.
   const fade = true;
   const fadeRef = useRef(fade);
+  // Crossfade (seconds, 0 = off): the end of a YouTube song blends into the next YouTube song,
+  // played in the standby player (lib/videoHost) while this one fades out.
+  const [crossfade, setCrossfade] = useState(() => read('asm:player:crossfade', 0));
+  useEffect(() => write('asm:player:crossfade', crossfade), [crossfade]);
+  const crossfadeRef = useRef(crossfade);
+  crossfadeRef.current = crossfade;
   // Sleep timer: stop at a time, or when the current song ends.
   const [sleep, setSleep] = useState<{ until: number } | 'end' | null>(null);
   const sleepRef = useRef(sleep);
@@ -132,6 +143,9 @@ export function usePlayer() {
 
   const next = useCallback(
     (auto = false) => {
+      // Pressing Next before 30 s is a skip: songs (and artists) you keep skipping stop being suggested.
+      const playingNow = stateRef.current.queue[stateRef.current.index];
+      if (!auto && playingNow && !playingNow.query && clock.get() < 30) recordSkip(playingNow);
       setIndex((i) => nextIndex(i, queue.length, repeat, auto));
       if (!auto) setPlaying(true); // pressing Next plays, even from pause (as in Spotify)
     },
@@ -150,8 +164,17 @@ export function usePlayer() {
   const fetchingMore = useRef(false);
   const autoplayRef = useRef(autoplay);
   autoplayRef.current = autoplay;
-  const stateRef = useRef({ queue, index, history });
-  stateRef.current = { queue, index, history };
+  const stateRef = useRef({ queue, index, history, likedTracks });
+  stateRef.current = { queue, index, history, likedTracks };
+  /** Keys of songs and artists suggestions leave out (lib/taste). */
+  const avoidNow = () => avoidKeys(hiddenRef.current, readStats());
+  /** Artists you like, so suggestions from the charts lean towards them. */
+  const preferredArtists = () =>
+    new Set(
+      tasteArtists({ stats: readStats(), liked: stateRef.current.likedTracks, history: stateRef.current.history, playlists: [] })
+        .slice(0, 20)
+        .map((a) => a.key),
+    );
   const songEnded = useCallback(() => {
     if (sleepRef.current === 'end') {
       setSleep(null);
@@ -169,8 +192,9 @@ export function usePlayer() {
       const skip = new Set([
         ...[...q, ...h].flatMap((t) => [t.id, `title:${songKey(t.title)}`, ...(t.videoId ? [`yt:${t.videoId}`] : [])]),
         ...[...playedToday()].map((k) => `play:${k}`), // not a song you've already heard today
+        ...avoidNow(), // nor one you're not interested in, or keep skipping
       ]);
-      void similarTracks(last, skip)
+      void similarTracks(last, skip, 10, preferredArtists())
         .then((more) => {
           if (!more.length) return setPlaying(false);
           setQueue((cur) => [...cur, ...more.filter((t) => !cur.some((x) => x.id === t.id))]);
@@ -257,9 +281,40 @@ export function usePlayer() {
           setPlaying(false);
         }
       },
-      onError: () => videoLoaded.current && nextRef.current(true), // removed or not embeddable: skip it
+      onError: () => videoLoaded.current && void fixBroken(), // removed or not embeddable: find another video of it
     });
   }, []);
+
+  /**
+   * The playing song's video can't be played (removed, private, embedding off): find another video
+   * of the same song and play that instead, fixing it in the queue, Liked Songs and history too (and,
+   * through the "asm:track-fixed" event, in playlists). Nothing found: skip it.
+   */
+  const fixing = useRef('');
+  const fixBroken = async () => {
+    const { queue: q, index: i } = stateRef.current;
+    const bad = q[i];
+    if (!bad?.videoId || fixing.current === bad.id) return nextRef.current(true);
+    fixing.current = bad.id;
+    markBroken(bad.videoId);
+    setResolving(true);
+    const found = await findReplacement(bad).catch(() => null);
+    setResolving(false);
+    const now = stateRef.current.queue[stateRef.current.index];
+    if (now?.id !== bad.id) return; // you moved on meanwhile
+    if (!found) {
+      fixing.current = '';
+      return nextRef.current(true);
+    }
+    const swap = (l: Track[]) => (l.some((t) => t.id === bad.id) ? l.map((t) => (t.id === bad.id ? found : t)) : l);
+    setQueue(swap);
+    setLikedTracks(swap);
+    setHistory(swap);
+    window.dispatchEvent(new CustomEvent<Track>('asm:track-fixed', { detail: found }));
+    setTimeout(() => {
+      if (fixing.current === bad.id) fixing.current = '';
+    }, 15_000);
+  };
 
   const playingRef = useRef(playing);
   playingRef.current = playing;
@@ -297,6 +352,14 @@ export function usePlayer() {
       };
     }
     setResolving(false);
+    if (xf.current && xf.current.to !== t.videoId) endCrossfade(false); // moved on mid-crossfade
+    if (t.videoId && crossfaded.current === t.videoId) {
+      // The crossfade already started this video in the other player: nothing to load.
+      crossfaded.current = '';
+      videoLoaded.current = true;
+      showVideo(true);
+      return;
+    }
     const hadVideo = videoLoaded.current;
     videoLoaded.current = Boolean(t.videoId);
     if (t.videoId) {
@@ -387,6 +450,7 @@ export function usePlayer() {
   };
 
   useEffect(() => {
+    if (!playing) endCrossfade(true);
     if (!current || current.query) return;
     if (current.videoId) {
       if (playing) revealForPlay();
@@ -414,6 +478,87 @@ export function usePlayer() {
     if (videoLoaded.current) void getPlayer().then((p) => p.setVolume(level));
   }, [level]);
 
+  // ---------- crossfade ----------
+  /** A crossfade under way: the video coming in, the player going out, the volume ramp. */
+  const xf = useRef<{ to: string; old: YT.Player | null; next: YT.Player; timer: number } | null>(null);
+  /** The video the crossfade started, so the load effect doesn't load it again. */
+  const crossfaded = useRef('');
+  /** The next video, loaded paused in the standby player; one that failed to load there. */
+  const cued = useRef('');
+  const standbyBad = useRef('');
+  const resolvingAhead = useRef('');
+  useEffect(() => {
+    setStandbyEvents({
+      onState: () => {},
+      onError: () => {
+        // The next video won't play: no crossfade into it (playing it normally finds another video).
+        standbyBad.current = cued.current;
+        cued.current = '';
+      },
+    });
+  }, []);
+  /** Stop crossfading now: the old song stops, the new one plays at full volume (or stays as it is). */
+  const endCrossfade = (full: boolean) => {
+    const c = xf.current;
+    if (!c) return;
+    xf.current = null;
+    window.clearInterval(c.timer);
+    c.old?.stopVideo();
+    settleLayers();
+    if (full) c.next.setVolume(levelRef.current);
+  };
+  /** Called by the poll in the last half minute of a song: gets the next song ready, then fades into it. */
+  const crossfadeNext = (step: 'none' | 'cue' | 'start') => {
+    const { queue: q, index: i } = stateRef.current;
+    const n = nextIndex(i, q.length, repeatRef.current, true);
+    const nt = q[n];
+    if (n === i || !nt) return;
+    if (nt.query && !nt.videoId) {
+      // A Spotify song: find its video now, so it's ready in time.
+      if (resolvingAhead.current === nt.id) return;
+      resolvingAhead.current = nt.id;
+      void resolveLookup(nt)
+        .then((found) => found && setQueue((cur) => cur.map((x) => (x.id === nt.id ? found : x))))
+        .catch(() => {});
+      return;
+    }
+    const vid = nt.videoId;
+    if (!vid || vid === standbyBad.current || step === 'none' || xf.current) return;
+    if (step === 'cue') {
+      if (cued.current === vid) return;
+      cued.current = vid;
+      void getStandby().then((s) => {
+        s.setVolume(0);
+        s.cueVideoById(vid);
+      });
+      return;
+    }
+    const seconds = crossfadeRef.current;
+    const wasCued = cued.current === vid;
+    cued.current = '';
+    void getStandby().then((s) => {
+      // Still on the same song, still playing, and not already fading?
+      if (xf.current || !playingRef.current || stateRef.current.index !== i || stateRef.current.queue[n]?.videoId !== vid) return;
+      s.setVolume(0);
+      if (wasCued) s.playVideo();
+      else s.loadVideoById(vid);
+      revealForPlay();
+      const old = swapPlayers(seconds);
+      const from = performance.now();
+      const timer = window.setInterval(() => {
+        const k = (performance.now() - from) / (seconds * 1000);
+        const [down, up] = crossfadeLevels(k);
+        old?.setVolume(Math.round(levelRef.current * down));
+        s.setVolume(Math.round(levelRef.current * up));
+        if (k >= 1) endCrossfade(true);
+      }, 100);
+      xf.current = { to: vid, old, next: s, timer };
+      crossfaded.current = vid;
+      markLoad();
+      setIndex(n);
+    });
+  };
+
   // Progress: <audio> reports it; the YouTube player is asked twice a second. The same check
   // moves on when a video has ended: while the window is hidden (in the tray, behind a game),
   // YouTube's "ended" event can go missing and the song would sit at its last second.
@@ -431,10 +576,14 @@ export function usePlayer() {
         if (d) setDuration(d);
         // Long songs fade out a second early and move on (see VIDEO_EARLY_END); short clips play out.
         const early = earlyEnd(fadeRef.current, d);
+        if (xf.current) return; // the crossfade sets both players' volumes
         const v = Math.round(levelRef.current * fadeAt(t, d - early));
         if (v !== lastVol && (fadeRef.current || lastVol >= 0)) {
           p.setVolume(v);
           lastVol = v;
+        }
+        if (crossfadeRef.current && repeatRef.current !== 'one' && sleepRef.current !== 'end') {
+          if (crossfadeStep(t + 30, d, crossfadeRef.current, early) !== 'none') crossfadeNext(crossfadeStep(t, d, crossfadeRef.current, early));
         }
         endedTicks = p.getPlayerState() === YT_ENDED ? endedTicks + 1 : 0;
         if (endedTicks === 3) songEnded();
@@ -627,6 +776,19 @@ export function usePlayer() {
   }, []);
 
   const clearLiked = useCallback(() => setLikedTracks([]), []);
+
+  /** "Not interested": never suggest this song again, and take it out of what's coming up. */
+  const hideSong = useCallback(
+    (track: Track) => {
+      const key = playKey(track);
+      setHidden((h) => (h.some((x) => x.key === key) ? h : [{ key, title: track.title, artist: track.artist }, ...h].slice(0, 500)));
+      const { queue: q, index: i } = stateRef.current;
+      if (q[i] && playKey(q[i]) === key) nextRef.current(true);
+      setQueue((cur) => cur.filter((t, k) => k <= i || playKey(t) !== key));
+    },
+    [],
+  );
+  const restoreHidden = useCallback((list: HiddenSong[]) => setHidden(list), []);
   /** Puts Liked Songs back as they were (Undo). */
   const restoreLiked = useCallback((tracks: Track[]) => setLikedTracks(tracks), []);
 
@@ -635,9 +797,9 @@ export function usePlayer() {
     setQueue([seed]);
     setIndex(0);
     setPlaying(true);
-    const skip = new Set([...stateRef.current.history.map((t) => t.id), ...[...playedToday()].map((k) => `play:${k}`)]);
+    const skip = new Set([...stateRef.current.history.map((t) => t.id), ...[...playedToday()].map((k) => `play:${k}`), ...avoidNow()]);
     try {
-      const list = await songRadio(seed, skip);
+      const list = await songRadio(seed, skip, preferredArtists());
       // Keep the playing copy (it may have been matched to its video meanwhile).
       setQueue((q) => (q[0]?.id === seed.id ? [q[0], ...list.slice(1).filter((t) => t.id !== seed.id)] : q));
     } catch {
@@ -673,11 +835,12 @@ export function usePlayer() {
     () => ({
       queue, index, current, playing, setPlaying, clock, duration, volume, setVolume, repeat, cycleRepeat,
       liked, likedTracks, toggleLike, addLiked, clearLiked, restoreLiked, swapVideo, startRadio, history, resolving, next, prev, seek, playTrack, playList, addToQueue, playNext,
-      removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay, sleep, setSleep,
+      crossfade, setCrossfade, removeFromQueue, moveInQueue, shuffle, clear, setIndex, autoplay, setAutoplay, sleep, setSleep, hidden, hideSong, restoreHidden,
     }),
     [queue, index, current, playing, clock, duration, volume, setVolume, repeat, liked, likedTracks, toggleLike, addLiked, clearLiked, restoreLiked, swapVideo, startRadio, history, resolving,
+      hidden, hideSong, restoreHidden,
       next, prev, seek, playTrack, playList, addToQueue, playNext, removeFromQueue, moveInQueue, shuffle, clear, cycleRepeat, autoplay,
-      sleep],
+      sleep, crossfade],
   );
 }
 

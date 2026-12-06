@@ -26,3 +26,24 @@ export function earlyEnd(fade: boolean, duration: number): number {
 export function shouldMoveOn(time: number, duration: number, early: number, playing: boolean): boolean {
   return early > 0 && playing && time > 0 && duration - time <= early;
 }
+
+/** Seconds before a crossfade that the next video is loaded (paused) on the standby player. */
+export const CROSSFADE_CUE = 8;
+
+/**
+ * Where a playing song of `duration` stands at `time` with a `seconds`-long crossfade: 'cue' (get the
+ * next video ready), 'start' (begin fading into it) or 'none'. Short songs don't crossfade.
+ */
+export function crossfadeStep(time: number, duration: number, seconds: number, early = 0): 'none' | 'cue' | 'start' {
+  if (seconds <= 0 || !duration || duration < seconds * 2 + 30 || time <= 0) return 'none';
+  const at = duration - early - seconds;
+  if (time >= at) return 'start';
+  if (time >= at - CROSSFADE_CUE) return 'cue';
+  return 'none';
+}
+
+/** Volumes (0–1) of the song going out and the one coming in, `p` (0–1) of the way through: equal power, so it doesn't dip. */
+export function crossfadeLevels(p: number): [number, number] {
+  const x = Math.max(0, Math.min(1, p));
+  return [Math.cos((x * Math.PI) / 2), Math.sin((x * Math.PI) / 2)];
+}

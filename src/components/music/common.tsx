@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { primaryArtist } from '../../lib/music';
-import { Check, GripVertical, Heart, ListEnd, ListPlus, ListStart, MoreHorizontal, Music, Plus, Radio, Trash2 } from 'lucide-react';
+import { Check, EyeOff, GripVertical, Heart, ListEnd, ListPlus, ListStart, MoreHorizontal, Music, Plus, Radio, Trash2 } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import type { Player, Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
+import { usePrompts } from './prompts';
 
 // ---------- text ----------
 const EN = {
@@ -72,8 +73,18 @@ const EN = {
   bg: 'Background', bgAuto: 'Follow the song', bgPick: 'Choose image', settings: 'Background settings', full: 'Full screen',
   showPanel: 'Show Your Library', hidePanel: 'Hide Your Library', repeatOne: 'Repeat one', repeatAll: 'Repeat all', repeatOff: 'Repeat off',
   nothing: 'Nothing playing', loadingStart: 'Loading songs…', localFile: 'Local file', volume: 'Volume',
+  // Made for you, Blend, recap, not interested
+  notInterested: 'Not interested', hiddenDone: 'You won’t get “{t}” in suggestions again', hiddenSongs: 'Not interested ({n})', hiddenNote: 'Songs you hid aren’t suggested in radio, Autoplay or mixes', hiddenClear: 'Suggest them again', hiddenCleared: 'Hidden songs can be suggested again',
+  madeForYou: 'Made for you', madeNote: 'From what you play, like and skip · new every day', dailyMix: 'Daily Mix {n}', mixDiscover: 'New from your artists', mixRepeat: 'On repeat', mixRediscover: 'Liked, not heard lately', andMoreArtists: '{a} and more', mixesBuilding: 'Making your mixes…',
+  blend: 'Blend', blendNote: 'Your taste and a friend’s in one playlist', blendInvite: 'Make a Blend', blendYourName: 'Your name (your friend sees it)', blendMakeLink: 'Make the link', blendLinkTitle: 'Send this to a friend', blendLinkNote: 'Whoever opens it gets a playlist of both your tastes', blendNotEnough: 'Play or like a few more songs first, so there’s something of yours to blend.', blendWith: 'Blend with {name}', aFriend: 'a friend', blendMatch: '{p}% taste match', blendShared: 'You both listen to', blendNoShared: 'No artists in common yet: a good way to find new music.', blendSave: 'Save as a playlist', blendSendBack: 'Send yours back', blendName: 'Blend · {a} + {b}', you: 'You', blendOnlyTheirs: 'You haven’t played much here yet, so this is mostly their songs.', blendSaved: 'Saved “{n}”',
+  recap: 'Your recap', recapOpen: 'Full recap', recapThisMonth: 'This month', recapYear: 'All of {y}', recapMinutes: 'minutes listened', recapPlays: 'plays', recapDays: 'days listening', recapArtistsN: 'artists', recapTopSong: 'Your top song', recapPeak: 'You listen most {h}', recapHours: ['late at night', 'in the morning', 'in the afternoon', 'in the evening'], recapShare: 'Share image', recapSaved: 'Image saved', recapPlayTop: 'Play top songs', recapSaveTop: 'Save as a playlist', recapTopName: 'Top songs · {p}', recapEmpty: 'Nothing to recap for this period yet.', recapSince: 'Past months are kept from version 0.9.23 on.', recapTimes: '{n} plays',
+  healthCheck: 'Check for songs that can’t play', healthTitle: 'Songs that can’t play', healthChecking: 'Checking videos… {d} of {n}', healthFinding: 'Finding other videos of {n} songs…', healthAllGood: 'All {n} songs can play.', healthFound: '{n} songs can’t play any more (removed, private, or not allowed in other apps).', healthNew: 'Another video found', healthNone: 'No other video found', healthRemoveMissing: 'Also remove songs with no other video', healthFix: 'Fix {n} songs', healthFixed: 'Fixed {n} songs', healthLater: 'Songs not matched to a video yet are checked when they play.', healthError: 'Couldn’t check: {e}',
+  crossfade: 'Crossfade', crossfadeNote: 'The end of a song blends into the next (YouTube songs)', crossfadeOff: 'Off', crossfadeSec: '{n} s',
+  folders: 'Music on this computer', folderAdd: 'Add a music folder', folderNote: 'Songs in these folders show up here, rescanned each time the app opens.', folderRescan: 'Rescan', folderRemove: 'Stop using this folder', folderSongs: '{n} songs', folderScanning: 'Scanning…', folderEmpty: 'No music files in this folder', folderAll: 'All songs on this computer', folderFailed: 'Couldn’t read this folder: {e}',
+  remote: 'Phone remote', remoteNote: 'Scan with your phone to play, pause, skip, change the volume and pick the next song from the couch.', remoteWaiting: 'Waiting for a phone…', remoteConnected: 'A phone is connected', remoteStop: 'Stop the remote', remoteOff: 'The remote is off. Open it again on the computer to get a new code.', remoteOffline: 'Can’t reach the computer right now. Retrying…', remoteNotSetUp: 'The remote needs cloud storage, which isn’t set up on this server.', remotePrivacy: 'Private: the code stays between this computer and your phone, and the server only sees scrambled data. Closes by itself after 30 minutes without a phone.', remoteNothing: 'Nothing is playing', remoteUpNext: 'Up next', remoteTitle: 'Ambient Sound Mixer remote', remotePrev: 'Previous', remoteNext: 'Next', remoteSeek: 'Position in the song',
+  recapTypes: { loyal: ['The loyal fan', '{a} is {p}% of what you play'], explorer: ['The explorer', '{n} different artists'], repeat: ['On repeat', 'You played “{t}” {n} times'], mixed: ['All-rounder', 'A bit of everything'] } as Record<'loyal' | 'explorer' | 'repeat' | 'mixed', [string, string]>,
 };
-type Text = typeof EN;
+export type Text = typeof EN;
 const TH: Text = {
   now: 'กำลังเล่น', home: 'หน้าแรก', search: 'ค้นหา', library: 'คลังของคุณ', queue: 'คิว', playlists: 'เพลย์ลิสต์',
   liked: 'เพลงที่ถูกใจ', likedEmpty: 'กดรูปหัวใจที่เพลงไหนก็ได้ เพลงนั้นจะมาอยู่ตรงนี้', recent: 'เล่นล่าสุด',
@@ -140,6 +151,15 @@ const TH: Text = {
   bg: 'พื้นหลัง', bgAuto: 'ตามเพลง', bgPick: 'เลือกรูป', settings: 'ตั้งค่าพื้นหลัง', full: 'เต็มจอ',
   showPanel: 'แสดงคลังของคุณ', hidePanel: 'ซ่อนคลังของคุณ', repeatOne: 'เล่นซ้ำเพลงเดียว', repeatAll: 'เล่นซ้ำทั้งหมด', repeatOff: 'ไม่เล่นซ้ำ',
   nothing: 'ยังไม่มีเพลงที่เล่น', loadingStart: 'กำลังโหลดเพลง…', localFile: 'ไฟล์ในเครื่อง', volume: 'ระดับเสียง',
+  notInterested: 'ไม่สนใจเพลงนี้', hiddenDone: 'จะไม่แนะนำ “{t}” อีก', hiddenSongs: 'เพลงที่ไม่สนใจ ({n})', hiddenNote: 'เพลงที่ซ่อนไว้จะไม่ถูกแนะนำในวิทยุ การเล่นอัตโนมัติ และมิกซ์', hiddenClear: 'ให้แนะนำได้อีก', hiddenCleared: 'เพลงที่ซ่อนไว้กลับมาแนะนำได้แล้ว',
+  madeForYou: 'ทำมาเพื่อคุณ', madeNote: 'จากเพลงที่คุณฟัง ถูกใจ และกดข้าม · เปลี่ยนใหม่ทุกวัน', dailyMix: 'Daily Mix {n}', mixDiscover: 'เพลงใหม่จากศิลปินที่คุณชอบ', mixRepeat: 'เพลงที่วนฟัง', mixRediscover: 'เพลงโปรดที่ห่างหายไป', andMoreArtists: '{a} และอื่นๆ', mixesBuilding: 'กำลังทำมิกซ์ให้คุณ…',
+  blend: 'Blend', blendNote: 'รวมรสนิยมเพลงของคุณกับเพื่อนไว้ในเพลย์ลิสต์เดียว', blendInvite: 'สร้าง Blend', blendYourName: 'ชื่อของคุณ (เพื่อนจะเห็น)', blendMakeLink: 'สร้างลิงก์', blendLinkTitle: 'ส่งลิงก์นี้ให้เพื่อน', blendLinkNote: 'เพื่อนเปิดลิงก์แล้วจะได้เพลย์ลิสต์ที่รวมรสนิยมของทั้งสองคน', blendNotEnough: 'ฟังหรือกดถูกใจเพลงเพิ่มอีกนิดก่อน จะได้มีเพลงของคุณไปผสม', blendWith: 'Blend กับ {name}', aFriend: 'เพื่อน', blendMatch: 'รสนิยมตรงกัน {p}%', blendShared: 'ศิลปินที่ฟังเหมือนกัน', blendNoShared: 'ยังไม่มีศิลปินที่ฟังเหมือนกัน เป็นโอกาสดีที่จะเจอเพลงใหม่', blendSave: 'บันทึกเป็นเพลย์ลิสต์', blendSendBack: 'ส่งของคุณกลับไป', blendName: 'Blend · {a} + {b}', you: 'คุณ', blendOnlyTheirs: 'คุณยังฟังเพลงในแอปไม่มาก Blend นี้จึงเป็นเพลงของเพื่อนเป็นส่วนใหญ่', blendSaved: 'บันทึก “{n}” แล้ว',
+  recap: 'สรุปการฟัง', recapOpen: 'ดูสรุปเต็ม', recapThisMonth: 'เดือนนี้', recapYear: 'ทั้งปี {y}', recapMinutes: 'นาทีที่ฟัง', recapPlays: 'ครั้งที่เล่น', recapDays: 'วันที่ฟัง', recapArtistsN: 'ศิลปิน', recapTopSong: 'เพลงอันดับ 1 ของคุณ', recapPeak: 'ฟังมากที่สุดช่วง{h}', recapHours: ['ดึก', 'เช้า', 'บ่าย', 'เย็นถึงค่ำ'], recapShare: 'แชร์ภาพสรุป', recapSaved: 'บันทึกรูปแล้ว', recapPlayTop: 'เล่นเพลงท็อป', recapSaveTop: 'บันทึกเป็นเพลย์ลิสต์', recapTopName: 'เพลงท็อป · {p}', recapEmpty: 'ช่วงนี้ยังไม่มีข้อมูลการฟัง', recapSince: 'สรุปของเดือนที่ผ่านมาเริ่มเก็บตั้งแต่เวอร์ชัน 0.9.23', recapTimes: '{n} ครั้ง',
+  healthCheck: 'ตรวจเพลงที่เล่นไม่ได้', healthTitle: 'เพลงที่เล่นไม่ได้', healthChecking: 'กำลังตรวจวิดีโอ… {d} จาก {n}', healthFinding: 'กำลังหาวิดีโออื่นของ {n} เพลง…', healthAllGood: 'ทั้ง {n} เพลงเล่นได้ปกติ', healthFound: '{n} เพลงเล่นไม่ได้แล้ว (วิดีโอถูกลบ ตั้งเป็นส่วนตัว หรือไม่อนุญาตให้เล่นในแอปอื่น)', healthNew: 'เจอวิดีโออื่นแล้ว', healthNone: 'ไม่เจอวิดีโออื่น', healthRemoveMissing: 'เอาเพลงที่ไม่เจอวิดีโออื่นออกด้วย', healthFix: 'แก้ {n} เพลง', healthFixed: 'แก้แล้ว {n} เพลง', healthLater: 'เพลงที่ยังไม่ได้จับคู่กับวิดีโอ จะตรวจตอนเล่น', healthError: 'ตรวจไม่ได้: {e}',
+  crossfade: 'ค่อยๆ ข้ามเพลง (Crossfade)', crossfadeNote: 'ท้ายเพลงจะค่อยๆ กลืนเข้าเพลงถัดไป (เพลงจาก YouTube)', crossfadeOff: 'ปิด', crossfadeSec: '{n} วิ',
+  folders: 'เพลงในเครื่องนี้', folderAdd: 'เพิ่มโฟลเดอร์เพลง', folderNote: 'เพลงในโฟลเดอร์เหล่านี้จะแสดงที่นี่ และสแกนใหม่ทุกครั้งที่เปิดแอป', folderRescan: 'สแกนใหม่', folderRemove: 'เลิกใช้โฟลเดอร์นี้', folderSongs: '{n} เพลง', folderScanning: 'กำลังสแกน…', folderEmpty: 'ไม่มีไฟล์เพลงในโฟลเดอร์นี้', folderAll: 'เพลงทั้งหมดในเครื่องนี้', folderFailed: 'อ่านโฟลเดอร์นี้ไม่ได้: {e}',
+  remote: 'รีโมตมือถือ', remoteNote: 'สแกนด้วยมือถือ แล้วสั่งเล่น หยุด ข้ามเพลง ปรับเสียง และเลือกเพลงถัดไปได้จากที่ไหนก็ได้ในห้อง', remoteWaiting: 'รอมือถือเชื่อมต่อ…', remoteConnected: 'มือถือเชื่อมต่อแล้ว', remoteStop: 'ปิดรีโมต', remoteOff: 'รีโมตปิดแล้ว เปิดใหม่ที่คอมพิวเตอร์เพื่อรับรหัสใหม่', remoteOffline: 'ติดต่อคอมพิวเตอร์ไม่ได้ตอนนี้ กำลังลองใหม่…', remoteNotSetUp: 'รีโมตต้องใช้พื้นที่เก็บข้อมูลบนคลาวด์ ซึ่งเซิร์ฟเวอร์นี้ยังไม่ได้ตั้งค่า', remotePrivacy: 'เป็นส่วนตัว: รหัสอยู่แค่ในคอมพิวเตอร์กับมือถือของคุณ เซิร์ฟเวอร์เห็นแค่ข้อมูลที่เข้ารหัสไว้ ปิดเองเมื่อไม่มีมือถือเชื่อมต่อ 30 นาที', remoteNothing: 'ยังไม่มีเพลงที่เล่น', remoteUpNext: 'ถัดไป', remoteTitle: 'รีโมต Ambient Sound Mixer', remotePrev: 'เพลงก่อนหน้า', remoteNext: 'เพลงถัดไป', remoteSeek: 'ตำแหน่งในเพลง',
+  recapTypes: { loyal: ['แฟนพันธุ์แท้', '{a} คิดเป็น {p}% ของเพลงที่คุณฟัง'], explorer: ['นักสำรวจ', 'ฟังศิลปินถึง {n} คน'], repeat: ['ฟังวนไม่เบื่อ', 'เปิด “{t}” ไป {n} ครั้ง'], mixed: ['ฟังได้ทุกแนว', 'ฟังหลากหลายแบบพอดีๆ'] } as Record<'loyal' | 'explorer' | 'repeat' | 'mixed', [string, string]>,
 };
 export function useText(): Text {
   const { lang } = useI18n();
@@ -242,6 +262,12 @@ export function SongMenu({
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
   const liked = player.liked.includes(track.id);
+  const prompts = usePrompts();
+  const hide = () => {
+    const before = player.hidden;
+    player.hideSong(track);
+    prompts.undoable(x.hiddenDone.replace('{t}', track.title), () => player.restoreHidden(before));
+  };
   const done = () => {
     setOpen(false);
     setSub(false);
@@ -288,6 +314,9 @@ export function SongMenu({
           )}
           <button role="menuitem" onClick={() => (player.toggleLike(track), done())}>
             <Heart size={15} fill={liked ? 'currentColor' : 'none'} /> {liked ? x.unlike : x.like}
+          </button>
+          <button role="menuitem" onClick={() => (hide(), done())} title={x.hiddenNote}>
+            <EyeOff size={15} /> {x.notInterested}
           </button>
           {onRemove && (
             <button role="menuitem" onClick={() => (onRemove(), done())}>

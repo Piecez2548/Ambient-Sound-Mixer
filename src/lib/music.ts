@@ -190,16 +190,18 @@ export async function artistTracks(name: string): Promise<Track[]> {
  * Autoplay: when the queue runs out, more songs like the last one. Songs by the same artist
  * (one cached search) mixed with what's popular in Thailand, minus songs already heard.
  */
-export async function similarTracks(last: Track, skip: Set<string>, max = 10): Promise<Track[]> {
-  // Skipped: songs in the queue or recently heard (by id, video or title), and songs already
-  // played today (`play:<title>|<artist>` keys, from lib/stats).
+export async function similarTracks(last: Track, skip: Set<string>, max = 10, prefer: Set<string> = new Set()): Promise<Track[]> {
+  // Skipped: songs in the queue or recently heard (by id, video or title), songs already played
+  // today or that you're not interested in (`play:<title>|<artist>` keys, from lib/stats and
+  // lib/taste), and artists you always skip (`artist:<artist>`).
   const fresh = (list: Track[]) =>
     list.filter(
       (t) =>
         songLength(t) &&
         !skip.has(t.id) &&
         !(t.videoId && skip.has(`yt:${t.videoId}`)) &&
-        !skip.has(`play:${songKey(t.title)}|${songKey(primaryArtist(t.artist))}`),
+        !skip.has(`play:${songKey(t.title)}|${songKey(primaryArtist(t.artist))}`) &&
+        !skip.has(`artist:${songKey(primaryArtist(t.artist))}`),
     );
   const name = primaryArtist(last.artist);
   const [byArtist, chart] = await Promise.all([
@@ -213,6 +215,8 @@ export async function similarTracks(last: Track, skip: Set<string>, max = 10): P
     const j = Math.floor(Math.random() * (i + 1));
     [c[i], c[j]] = [c[j], c[i]];
   }
+  // Chart songs by artists you like come first (`prefer`: lib/taste artist keys).
+  c.sort((x, y) => Number(prefer.has(songKey(primaryArtist(y.artist)))) - Number(prefer.has(songKey(primaryArtist(x.artist)))));
   const mixed: Track[] = [];
   for (let i = 0; i < a.length || i < c.length; i++) {
     if (a[i]) mixed.push(a[i]);
@@ -227,8 +231,8 @@ export async function similarTracks(last: Track, skip: Set<string>, max = 10): P
  * Song radio: a queue built from one song — that song first, then up to 25 more like it (the same
  * artist mixed with what's popular), skipping what's in `skip`. Autoplay keeps it going after.
  */
-export async function songRadio(seed: Track, skip: Set<string>): Promise<Track[]> {
-  const more = await similarTracks(seed, new Set([...skip, seed.id, ...(seed.videoId ? [`yt:${seed.videoId}`] : [])]), 25);
+export async function songRadio(seed: Track, skip: Set<string>, prefer?: Set<string>): Promise<Track[]> {
+  const more = await similarTracks(seed, new Set([...skip, seed.id, ...(seed.videoId ? [`yt:${seed.videoId}`] : [])]), 25, prefer);
   return [seed, ...more];
 }
 
@@ -458,4 +462,81 @@ export async function resolveLookup(track: Track): Promise<Track | null> {
     results[0];
   storage.set(key, best.videoId!);
   return pick(best.videoId!, best.cover ?? undefined);
+}
+
+// ---------- videos that can no longer play (removed, made private, embedding turned off) ----------
+const OK_KEY = (id: string) => `asm:music:ok:${id}`;
+const WEEK = 7 * DAY;
+
+/** Remembers that a video failed to play here (the player said so), so scans and searches skip it. */
+export function markBroken(videoId: string) {
+  storage.set(OK_KEY(videoId), { at: Date.now(), broken: true });
+}
+
+/** Which of these videos can't be played any more. Asks the server 50 at a time; answers kept a week. */
+export async function checkVideos(ids: string[], onProgress?: (done: number, all: number) => void): Promise<Set<string>> {
+  const broken = new Set<string>();
+  const ask: string[] = [];
+  for (const id of new Set(ids)) {
+    const hit = storage.get<{ at: number; broken: boolean }>(OK_KEY(id));
+    if (hit && Date.now() - hit.at < WEEK) {
+      if (hit.broken) broken.add(id);
+    } else ask.push(id);
+  }
+  const all = ask.length;
+  onProgress?.(0, all);
+  for (let i = 0; i < ask.length; i += 50) {
+    const part = ask.slice(i, i + 50);
+    const { broken: bad } = await call<{ broken: string[] }>({ check: part.join(',') });
+    const badSet = new Set(bad);
+    for (const id of part) {
+      storage.set(OK_KEY(id), { at: Date.now(), broken: badSet.has(id) });
+      if (badSet.has(id)) broken.add(id);
+    }
+    onProgress?.(Math.min(i + 50, all), all);
+  }
+  return broken;
+}
+
+/** The best of `results` for `track`: not a known-bad video, close in length, not an hour-long mix. */
+export function pickReplacement(track: Track, results: Track[], bad: Set<string>): Track | null {
+  const ok = results.filter((r) => r.videoId && !bad.has(r.videoId) && r.videoId !== track.videoId);
+  if (!ok.length) return null;
+  const want = track.duration ?? 0;
+  const best =
+    (want && ok.find((r) => r.duration && Math.abs(r.duration - want) <= Math.max(15, want * 0.1))) ||
+    ok.find((r) => !r.duration || r.duration < 900) ||
+    null;
+  if (!best) return null;
+  // Same song, same id (so it stays put in playlists and Liked): just another video of it.
+  return { ...track, videoId: best.videoId, duration: best.duration ?? track.duration, cover: best.cover ?? track.cover, query: undefined, mv: undefined };
+}
+
+/** Another video of the same song, for one whose video can't be played. */
+export async function findReplacement(track: Track): Promise<Track | null> {
+  const bad = new Set<string>();
+  if (track.videoId) bad.add(track.videoId);
+  for (const t of [searchText(track.title, track.artist), searchText(track.title, track.artist, true)]) {
+    let results: Track[];
+    try {
+      results = await youtubeSearch(t);
+    } catch {
+      return null;
+    }
+    // Leave out results already known to be broken.
+    for (const r of results) {
+      const hit = r.videoId ? storage.get<{ broken: boolean }>(OK_KEY(r.videoId)) : null;
+      if (hit?.broken) bad.add(r.videoId!);
+    }
+    const found = pickReplacement(track, results, bad);
+    if (found) {
+      if (track.query === undefined) {
+        // A Spotify song matched earlier keeps its match under its search words: point it at the new video.
+        const key = `asm:music:match:${searchText(track.title, track.artist).toLowerCase()}`;
+        if (storage.get<string>(key) === track.videoId) storage.set(key, found.videoId!);
+      }
+      return found;
+    }
+  }
+  return null;
 }

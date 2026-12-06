@@ -986,3 +986,7 @@ html.mini .player-view > :not(.mini-player):not(.player-bg):not(.player-shade) {
     overflow-y: auto;
   }
 }
+.yt-music-host .yt-layer {
+  position: absolute;
+  inset: 0;
+}

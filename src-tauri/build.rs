@@ -11,6 +11,8 @@ const COMMANDS: &[&str] = &[
     "get_system_volume",
     "set_system_volume",
     "set_mini",
+    "pick_music_folder",
+    "scan_music_folder",
 ];
 
 fn main() {

@@ -20,6 +20,8 @@
     "allow-finish-electron-migration",
     "allow-get-system-volume",
     "allow-set-system-volume",
-    "allow-set-mini"
+    "allow-set-mini",
+    "allow-pick-music-folder",
+    "allow-scan-music-folder"
   ]
 }
