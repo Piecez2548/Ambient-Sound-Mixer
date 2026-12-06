@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { CreateModal, type CreateTab } from './components/CreateModal';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import type { CreateTab } from './components/CreateModal';
 import { MixerPanel } from './components/MixerPanel';
 import { TemplatesPanel } from './components/TemplatesPanel';
 import { TitleBar } from './components/TitleBar';
-import { VideoPickerModal } from './components/VideoPickerModal';
 import { YouTubeChannel } from './components/YouTubeChannel';
-import { RoutinesModal, formatClock, type RoutinesTab } from './components/RoutinesModal';
-import { PlayerView } from './components/PlayerView';
+import type { RoutinesTab } from './components/RoutinesModal';
+import { formatClock } from './lib/clock';
+import { lazyPart } from './lib/lazyPart';
 import { usePlayer } from './state/usePlayer';
 import { useI18n } from './i18n';
-import { SyncLinkPrompt, SyncModal } from './components/SyncModal';
 import { readSharedMix } from './lib/share';
 import { hasSharedPlaylist } from './lib/sharePlaylist';
 import { readSyncLink } from './lib/sync';
@@ -17,6 +16,15 @@ import { useMixer } from './state/useMixer';
 import { useRoutines } from './state/useRoutines';
 import { useSync } from './state/useSync';
 import { useUpdate } from './state/useUpdate';
+
+// Loaded when first opened: the music player and the dialogs aren't part of the first download.
+const loadPlayer = () => import('./components/PlayerView');
+const PlayerView = lazyPart(() => loadPlayer().then((m) => m.PlayerView));
+const SyncModal = lazyPart(() => import('./components/SyncModal').then((m) => m.SyncModal));
+const SyncLinkPrompt = lazyPart(() => import('./components/SyncModal').then((m) => m.SyncLinkPrompt));
+const RoutinesModal = lazyPart(() => import('./components/RoutinesModal').then((m) => m.RoutinesModal));
+const CreateModal = lazyPart(() => import('./components/CreateModal').then((m) => m.CreateModal));
+const VideoPickerModal = lazyPart(() => import('./components/VideoPickerModal').then((m) => m.VideoPickerModal));
 
 // Each YouTube player is a whole embedded web page (~90 MB), so they only exist while
 // sounds play, plus a short grace period so pause -> resume stays instant.
@@ -143,10 +151,20 @@ export default function App() {
     navigator.mediaSession.setActionHandler('pause', () => setPlaying(false));
   }, [active.length, setPlaying, t, mode]);
 
+  // Fetch the music player in the background soon after opening, so switching to it is instant.
+  useEffect(() => {
+    const id = window.setTimeout(() => void loadPlayer().catch(() => {}), 2500);
+    return () => window.clearTimeout(id);
+  }, []);
+
   return (
     <div className={`app mode-${mode}`}>
       <TitleBar playing={playing} count={active.length} extra={focusLabel} sync={sync} onOpenSync={() => setSyncOpen(true)} update={update} mode={mode} onMode={setMode} />
-      {mode === 'player' && <PlayerView player={player} />}
+      {mode === 'player' && (
+        <Suspense fallback={<div className="player-loading" />}>
+          <PlayerView player={player} />
+        </Suspense>
+      )}
       <main className="layout" hidden={mode !== 'mixer'}>
         <MixerPanel
           mixer={mixer}
@@ -191,6 +209,7 @@ export default function App() {
         </div>
       )}
 
+      <Suspense fallback={null}>
       {syncOpen && <SyncModal sync={sync} onClose={() => setSyncOpen(false)} onNotify={setToast} />}
       {syncLinkCode && (
         <SyncLinkPrompt code={syncLinkCode} sync={sync} onDone={() => setSyncLinkCode(null)} onNotify={setToast} />
@@ -200,6 +219,7 @@ export default function App() {
       )}
       {create && <CreateModal mixer={mixer} initialTab={create.tab} initialQuery={create.query} onClose={() => setCreate(null)} />}
       {pickFor && <VideoPickerModal mixer={mixer} soundId={pickFor} onClose={() => setPickFor(null)} />}
+      </Suspense>
     </div>
   );
 }

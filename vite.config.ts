@@ -10,4 +10,12 @@ export default defineConfig({
   plugins: [react()],
   server: { port: 5173 },
   define: { __APP_VERSION__: JSON.stringify(version) },
+  // React in a file of its own: it rarely changes, so browsers keep it cached across updates.
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: (id) => (/node_modules[\/](react|react-dom|scheduler)[\/]/.test(id) ? 'react' : undefined),
+      },
+    },
+  },
 });

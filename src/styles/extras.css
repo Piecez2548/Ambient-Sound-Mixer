@@ -36,6 +36,20 @@
 @media (hover: none) { .live-lyrics .ll-resync { opacity: 0.7; } }
 .live-lyrics .ll-sync-tools { display: flex; justify-content: center; gap: 6px; }
 .live-lyrics .ll-sync-tools .ll-resync { font-variant-numeric: tabular-nums; }
+.live-lyrics .ll-sync-value {
+  align-self: center;
+  margin-top: 6px;
+  min-width: 44px;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.6);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.live-lyrics:hover .ll-sync-value,
+.live-lyrics .ll-sync-tools:focus-within .ll-sync-value { opacity: 1; }
+@media (hover: none) { .live-lyrics .ll-sync-value { opacity: 0.7; } }
 
 /* Search: recent searches (run again from this browser's cache) */
 .search-recent { margin: 4px 0 18px; }
@@ -88,4 +102,36 @@
   font-size: 12.5px;
   color: var(--muted);
   animation: recent-in 0.25s ease both;
+}
+
+/* Playlist sharing: the share dialog (QR code + link) and the dialog for a link you opened */
+.share-dialog { display: flex; flex-direction: column; gap: 14px; }
+.share-qr-wrap { display: flex; align-items: center; gap: 16px; }
+.share-qr-wrap .share-qr { width: 156px; height: 156px; }
+.share-link-row { display: flex; gap: 8px; }
+.share-link {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+.share-dialog .btn-outline.done { color: #4ade80; border-color: rgba(74, 222, 128, 0.5); }
+.share-dialog .hint:empty { display: none; }
+.import-dialog { display: flex; flex-direction: column; gap: 12px; }
+.import-head { display: flex; align-items: center; gap: 14px; }
+.import-head h3 { margin: 0 0 4px; font-size: 18px; }
+.import-head .hint { margin: 0; }
+.import-dialog .import-art { width: 84px; height: 84px; flex: none; border-radius: 10px; }
+.import-list { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.import-list li b { font-weight: 600; margin-right: 8px; }
+.import-list li span { color: var(--muted, rgba(255, 255, 255, 0.55)); }
+.import-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+@media (max-width: 560px) {
+  .share-qr-wrap { flex-direction: column; text-align: center; }
 }

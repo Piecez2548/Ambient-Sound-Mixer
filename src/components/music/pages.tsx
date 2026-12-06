@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Clock, Download, FolderOpen, Heart, Link, Music, Pencil, Search, Shuffle, Trash2, X } from 'lucide-react';
+import { Check, Clock, Download, FolderOpen, Heart, Music, Pencil, Search, Share2, Shuffle, Trash2, X } from 'lucide-react';
 import { audiusSearch, audiusTrending } from '../../lib/audius';
 import { artistTracks, MusicError, youtubeChart, youtubeSearch } from '../../lib/music';
 import { buildPlaylistUrl, shareableCount } from '../../lib/sharePlaylist';
@@ -8,6 +8,7 @@ import { usePersistentState } from '../../lib/storage';
 import type { Player, Track } from '../../state/usePlayer';
 import type { Library } from '../../state/useLibrary';
 import { ArtistName, Card, Cover, LikedArt, Mosaic, PlayGlyph, SongRow, useText } from './common';
+import { ShareLinkDialog } from './shareDialogs';
 
 export type View =
   | { kind: 'now' }
@@ -402,14 +403,9 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
         if ((e as Error).name === 'AbortError') return; // closed the share sheet
       }
     }
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      window.prompt(x.sharePlaylist, url);
-      return;
-    }
-    setCopied(note ? `${x.linkCopied} · ${note}` : x.linkCopied);
+    setSharing({ url, note }); // computers: the link (copied) and a QR code to open it on a phone
   };
+  const [sharing, setSharing] = useState<{ url: string; note: string } | null>(null);
 
   return (
     <div className="page page-playlist">
@@ -448,8 +444,8 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
           <Shuffle size={22} />
         </button>
         {canShare && (
-          <button className={`icon-btn${copied ? ' done' : ''}`} title={x.sharePlaylist} aria-label={x.sharePlaylist} onClick={() => void share()}>
-            {copied ? <Check size={20} /> : <Link size={20} />}
+          <button className={`icon-btn${copied || sharing ? ' done' : ''}`} title={x.sharePlaylist} aria-label={x.sharePlaylist} onClick={() => void share()}>
+            {copied ? <Check size={20} /> : <Share2 size={20} />}
           </button>
         )}
         {pl && (
@@ -480,6 +476,7 @@ export function PlaylistPage({ player, library, view, open }: PageProps & { view
             </button>
           </>
         )}
+        {sharing && <ShareLinkDialog title={title} url={sharing.url} note={sharing.note} onClose={() => setSharing(null)} />}
         {copied && (
           <span className="pl-copied" role="status">
             {copied}

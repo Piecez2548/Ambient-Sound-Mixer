@@ -14,7 +14,8 @@ import { LibraryPanel, NowPlayingOverlay, ImportDialog, VideoSlot } from './musi
 import { LiveLyrics, useLyrics } from './music/LiveLyrics';
 import { followSlots, setYouTubeCaptions } from '../lib/videoHost';
 import { CropImage } from './music/CropImage';
-import { hasSharedPlaylist, readSharedPlaylist } from '../lib/sharePlaylist';
+import { hasSharedPlaylist, readSharedPlaylist, type SharedPlaylist } from '../lib/sharePlaylist';
+import { SharedPlaylistDialog } from './music/shareDialogs';
 import { NOW_STYLES, PHONE, ProgressFill, readLS, SeekBar, TimeText, Toggle, useMedia, usePeek, writeLS, type NowStyle } from './music/playerParts';
 
 
@@ -23,6 +24,7 @@ export function PlayerView({ player }: { player: Player }) {
   const library = useLibrary();
   const { queue, index, current, playing } = player;
   const [view, setView] = useState<View>(() => (queue.length ? { kind: 'now' } : { kind: 'home' }));
+  const [incoming, setIncoming] = useState<SharedPlaylist | null>(null);
   // Opened from a shared playlist link (#plz=… or #pl=…): ask, add it to Your Library and open it.
   useEffect(() => {
     const take = async () => {
@@ -31,10 +33,7 @@ export function PlayerView({ player }: { player: Player }) {
       history.replaceState(null, '', location.pathname + location.search);
       const shared = await readSharedPlaylist(hash);
       if (!shared) return;
-      const ask = x.importShared.replace('{name}', shared.name).replace('{n}', String(shared.tracks.length));
-      if (!window.confirm(ask)) return;
-      const p = library.create(shared.name, shared.tracks);
-      setView({ kind: 'playlist', id: p.id });
+      setIncoming(shared); // shown in a dialog: add it, or not
     };
     const onHash = () => void take();
     onHash();
@@ -716,6 +715,17 @@ export function PlayerView({ player }: { player: Player }) {
             ))}
           </dl>
         </Modal>
+      )}
+      {incoming && (
+        <SharedPlaylistDialog
+          shared={incoming}
+          onClose={() => setIncoming(null)}
+          onAdd={() => {
+            const p = library.create(incoming.name, incoming.tracks);
+            setIncoming(null);
+            setView({ kind: 'playlist', id: p.id });
+          }}
+        />
       )}
     </div>
     </OpenArtist.Provider>

@@ -106,6 +106,23 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
   const [mvSync, setMvSync] = usePersistentState<Record<string, number>>(MV_SYNC, {});
   const id = track ? track.videoId ?? track.id : '';
   const manual = strict ? mvSync[id] : undefined;
+  // [ and ] nudge subtitles you timed yourself by half a second. Two strict views can be on screen
+  // at once (corner video and full screen): the first one to see the key takes it.
+  const nudgeRef = useRef<(step: number) => unknown>(() => {});
+  const canNudge = manual !== undefined;
+  useEffect(() => {
+    if (!canNudge) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== '[' && e.key !== ']') return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      e.preventDefault();
+      nudgeRef.current(e.key === '[' ? -0.5 : 0.5);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canNudge]);
   const lines = lyrics?.synced?.filter((l, i, all) => l.text || all[i - 1]?.text) ?? null;
   if (!lines || !lines.length) return null;
   const mismatch = strict && Math.abs(extra) > 8;
@@ -126,11 +143,15 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
   }
   const offset = manual ?? auto;
   const nudge = (step: number) => manual !== undefined && setMvSync({ ...mvSync, [id]: nudgeOffset(manual, step) });
+  nudgeRef.current = nudge;
   const resync = manual !== undefined && (
     <div className="ll-sync-tools">
-      <button type="button" className="ll-resync" onClick={() => nudge(-0.5)} title={x.subsEarlier}>
+      <button type="button" className="ll-resync" onClick={() => nudge(-0.5)} title={`${x.subsEarlier} ( [ )`}>
         −0.5s
       </button>
+      <span className="ll-sync-value" title={x.subsShift}>
+        {manual !== undefined && `${manual > 0 ? '+' : manual < 0 ? '−' : ''}${Math.abs(manual).toFixed(1)}s`}
+      </span>
       <button
         type="button"
         className="ll-resync"
@@ -142,7 +163,7 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
       >
         {x.subsResync}
       </button>
-      <button type="button" className="ll-resync" onClick={() => nudge(0.5)} title={x.subsLater}>
+      <button type="button" className="ll-resync" onClick={() => nudge(0.5)} title={`${x.subsLater} ( ] )`}>
         +0.5s
       </button>
     </div>
