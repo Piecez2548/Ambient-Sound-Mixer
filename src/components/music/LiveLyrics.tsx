@@ -142,12 +142,14 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
   const [busy, setBusy] = useState(false);
   // [ and ] shift the subtitles by half a second, { and } by five. Two views can be on screen at
   // once (corner video and full screen): the first one to see the key takes it.
-  const nudgeRef = useRef<(step: number) => unknown>(() => {});
+  // Null while this song shows no timed subtitles, so the keys never shift another song's timing.
+  const nudgeRef = useRef<((step: number) => void) | null>(null);
+  nudgeRef.current = null;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       const step = NUDGE_KEYS[e.key];
-      if (!step) return;
+      if (!step || !nudgeRef.current) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
       e.preventDefault();
@@ -162,7 +164,7 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
   const mismatch = strict && Math.abs(extra) > 8;
   if (mismatch && manual === undefined) {
     const first = lines.find((l) => l.text) ?? lines[0];
-    const tap = () => setMvSync({ ...mvSync, [id]: tapOffset(time, first.at) });
+    const tap = () => setMvSync((m) => ({ ...m, [id]: tapOffset(time, first.at) }));
     return (
       <div className={`live-lyrics ${className}`}>
         <p className="ll-note">{x.subsMvMismatch}</p>
@@ -176,7 +178,15 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
     );
   }
   const offset = manual ?? auto;
-  const nudge = (step: number) => setMvSync({ ...mvSync, [id]: nudgeOffset(offset, step) });
+  // From the latest stored value, so quick presses (and changes synced in meanwhile) all count.
+  const nudge = (step: number) => setMvSync((m) => ({ ...m, [id]: nudgeOffset(m[id] ?? auto, step) }));
+  const dropShift = () =>
+    setMvSync((m) => {
+      if (!(id in m)) return m;
+      const rest = { ...m };
+      delete rest[id];
+      return rest;
+    });
   nudgeRef.current = nudge;
   const otherVersion = async () => {
     if (!track || !lyrics || busy) return;
@@ -188,9 +198,7 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
       return;
     }
     // The new version has its own timing: drop the shift set for the old one.
-    const rest = { ...mvSync };
-    delete rest[id];
-    setMvSync(rest);
+    dropShift();
   };
   const shown = `${offset > 0 ? '+' : offset < 0 ? '−' : ''}${Math.abs(offset).toFixed(1)}s`;
   const resync = (
@@ -209,11 +217,7 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
           type="button"
           className="ll-resync"
           title={strict && mismatch ? undefined : x.subsAutoNote}
-          onClick={() => {
-            const rest = { ...mvSync };
-            delete rest[id];
-            setMvSync(rest);
-          }}
+          onClick={dropShift}
         >
           {strict && mismatch ? x.subsResync : x.subsAuto}
         </button>

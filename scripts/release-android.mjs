@@ -8,7 +8,7 @@ const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 const dir = join('src-tauri', 'gen', 'android', 'app', 'build', 'outputs', 'apk', 'universal', 'release');
 const apk = existsSync(dir) && readdirSync(dir).find((f) => f.endsWith('.apk') && !f.includes('unsigned'));
 if (!apk) {
-  console.error(`No signed APK in ${dir}. Run "npx tauri android build --apk" (needs src-tauri/gen/android/keystore.properties).`);
+  console.error(`No signed APK in ${dir}. Run "npm run build:android" (needs src-tauri/gen/android/keystore.properties).`);
   process.exit(1);
 }
 mkdirSync('release', { recursive: true });

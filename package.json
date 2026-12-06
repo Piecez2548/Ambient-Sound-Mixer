@@ -1,7 +1,7 @@
 {
   "name": "ambient-sound-mixer",
   "productName": "Ambient Sound Mixer",
-  "version": "0.9.26",
+  "version": "0.9.27",
   "license": "MIT",
   "private": true,
   "description": "Music player and ambient sound mixer: Audius streaming and local files, plus YouTube ambient sounds with per-sound volume and a sleep timer.",
@@ -19,7 +19,8 @@
     "prerelease": "node scripts/sync-version.mjs",
     "release": "tauri build && node scripts/release-tauri.mjs",
     "test:e2e": "playwright test",
-    "release:android": "node scripts/release-android.mjs"
+    "release:android": "node scripts/release-android.mjs",
+    "build:android": "node scripts/build-android.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
