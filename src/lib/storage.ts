@@ -30,7 +30,7 @@ export const storage = {
 // push values from the cloud into the live React state.
 type WriteListener = (key: string) => void;
 const writeListeners = new Set<WriteListener>();
-const remoteSubscribers = new Map<string, Set<(value: unknown) => void>>();
+const remoteSubscribers = new Map<string, Set<(value: unknown, sibling?: boolean) => void>>();
 
 /** Called after the user changes a persisted value on this device. */
 export function onLocalWrite(listener: WriteListener) {
@@ -58,15 +58,19 @@ export function usePersistentState<T>(key: string, initial: T | (() => T), save?
   saveRef.current = save;
   const previous = useRef(value);
   const fromRemote = useRef(false);
+  const self = useRef<((value: unknown, sibling?: boolean) => void) | null>(null);
 
   useEffect(() => {
     const subs = remoteSubscribers.get(key) ?? new Set();
     remoteSubscribers.set(key, subs);
-    const fn = (v: unknown) => {
+    // `sibling`: another component using the same key changed it here; it already stored it.
+    const fn = (v: unknown, sibling = false) => {
       if (Object.is(previous.current, v)) return; // same primitive: no render, no flag
-      fromRemote.current = true;
+      if (sibling) previous.current = v as T;
+      else fromRemote.current = true;
       setValue(v as T);
     };
+    self.current = fn;
     subs.add(fn);
     return () => void subs.delete(fn);
   }, [key]);
@@ -79,6 +83,7 @@ export function usePersistentState<T>(key: string, initial: T | (() => T), save?
       fromRemote.current = false;
       return;
     }
+    remoteSubscribers.get(key)?.forEach((fn) => fn !== self.current && fn(value, true));
     writeListeners.forEach((fn) => fn(key));
   }, [key, value]);
 

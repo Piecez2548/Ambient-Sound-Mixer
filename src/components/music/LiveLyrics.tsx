@@ -1,31 +1,54 @@
 // Lyrics that follow the song, line by line (like subtitles), for the Now Playing view.
 import { useEffect, useRef, useState } from 'react';
-import { findLyrics, type Lyrics } from '../../lib/lyrics';
+import { findLyrics, nextLyricsVersion, type Lyrics } from '../../lib/lyrics';
 import { plainTitle } from '../../lib/music';
 import { usePersistentState } from '../../lib/storage';
 import { nudgeOffset, tapOffset } from '../../lib/timing';
 import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
 import { useText } from './common';
 
+// Spotify-style notes and featured artists make the lyrics search miss.
+const searchArtist = (track: Track) => track.artist.split(/,\s*|\s+(?:feat\.?|ft\.?|x)\s+/i)[0];
+
+// Bumped when a song's lyrics are swapped for another version, so every view reads them again.
+let lyricsRev = 0;
+const lyricsListeners = new Set<() => void>();
+
+/** Swaps this song's lyrics for LRCLIB's next version of them. False when there's no other one. */
+export async function switchLyricsVersion(track: Track, current: Lyrics) {
+  const next = await nextLyricsVersion(plainTitle(track.title), searchArtist(track), current);
+  if (!next) return false;
+  lyricsRev++;
+  lyricsListeners.forEach((f) => f());
+  return true;
+}
+
 /** The current song's lyrics from LRCLIB (null: none found; undefined: still looking). */
 export function useLyrics(track: Track | null) {
   const [lyrics, setLyrics] = useState<Lyrics | null | undefined>(undefined);
+  const [rev, setRev] = useState(lyricsRev);
+  useEffect(() => {
+    const f = () => setRev(lyricsRev);
+    lyricsListeners.add(f);
+    return () => void lyricsListeners.delete(f);
+  }, []);
   const key = track ? `${track.artist}|${track.title}` : '';
+  const shownKey = useRef('');
   useEffect(() => {
     if (!track || track.query) {
       setLyrics(track ? undefined : null); // an imported song is still being matched: wait
       return;
     }
     let live = true;
-    setLyrics(undefined);
-    // Spotify-style notes and featured artists make the lyrics search miss.
-    const artist = track.artist.split(/,\s*|\s+(?:feat\.?|ft\.?|x)\s+/i)[0];
-    findLyrics(plainTitle(track.title), artist, track.duration).then((l) => live && setLyrics(l));
+    // Another version of the same song's lyrics: keep showing the old ones until the new arrive.
+    if (shownKey.current !== key) setLyrics(undefined);
+    shownKey.current = key;
+    findLyrics(plainTitle(track.title), searchArtist(track), track.duration).then((l) => live && setLyrics(l));
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, track?.query]);
+  }, [key, track?.query, rev]);
   return lyrics;
 }
 
@@ -53,19 +76,20 @@ const LEAD = 0.6;
 // ---------- timing: lyrics are timed to the audio release; a music video can differ ----------
 // Many music videos open with a scene before the song (here: a 4:52 video of a 4:06 song). When
 // the video is clearly longer than the recording the lyrics were timed to, the extra time is
-// taken to be an intro and the lyrics wait for it. The user can adjust it either way ([ and ], or
-// the Customize panel); that's remembered per video.
+// taken to be an intro and the lyrics wait for it. In any style the user can shift the timing by
+// hand ([ and ], { and } for 5 seconds, or the buttons under the subtitles); that's remembered per
+// video and replaces the guess.
 const listeners = new Set<() => void>();
 const autoOffsets = new Map<string, number>();
 
-/** The shift applied to this song's lyrics (seconds; positive = later). Always automatic. */
-export function lyricOffset(track: Track | null) {
+/** The automatic shift for this song's lyrics (seconds; positive = later). */
+function lyricOffset(track: Track | null) {
   if (!track) return 0;
   return autoOffsets.get(track.videoId ?? track.id) ?? 0;
 }
 
-/** Re-renders when any song's lyrics timing changes. */
-export function useLyricOffset(track: Track | null) {
+/** Re-renders when any song's automatic lyrics timing changes. */
+function useLyricOffset(track: Track | null) {
   const [, bump] = useState(0);
   useEffect(() => {
     const f = () => bump((n) => n + 1);
@@ -75,9 +99,17 @@ export function useLyricOffset(track: Track | null) {
   return lyricOffset(track);
 }
 
-/** Subtitle timing set by hand for music videos (video id → seconds), synced across devices. */
+const NUDGE_KEYS: Record<string, number> = { '[': -0.5, ']': 0.5, '{': -5, '}': 5 };
+
+/** Subtitle timing set by hand (video id → seconds), synced across devices. */
 const MV_SYNC = 'asm:player:mvSync';
-/** How late a tap lands after the voice (reaction time plus the player's reporting lag). */
+
+/** The shift applied to this song's lyrics: the one set by hand for this video, else the guess. */
+export function useLyricShift(track: Track | null) {
+  const auto = useLyricOffset(track);
+  const [mvSync] = usePersistentState<Record<string, number>>(MV_SYNC, {});
+  return (track && mvSync[track.videoId ?? track.id]) ?? auto;
+}
 
 /**
  * `strict` (the Music video style): if this video's length doesn't match the recording the
@@ -105,24 +137,26 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
   const auto = useLyricOffset(track);
   const [mvSync, setMvSync] = usePersistentState<Record<string, number>>(MV_SYNC, {});
   const id = track ? track.videoId ?? track.id : '';
-  const manual = strict ? mvSync[id] : undefined;
-  // [ and ] nudge subtitles you timed yourself by half a second. Two strict views can be on screen
-  // at once (corner video and full screen): the first one to see the key takes it.
+  const manual: number | undefined = mvSync[id];
+  const [noOther, setNoOther] = useState('');
+  const [busy, setBusy] = useState(false);
+  // [ and ] shift the subtitles by half a second, { and } by five. Two views can be on screen at
+  // once (corner video and full screen): the first one to see the key takes it.
   const nudgeRef = useRef<(step: number) => unknown>(() => {});
-  const canNudge = manual !== undefined;
   useEffect(() => {
-    if (!canNudge) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key !== '[' && e.key !== ']') return;
+      const step = NUDGE_KEYS[e.key];
+      if (!step) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
       e.preventDefault();
-      nudgeRef.current(e.key === '[' ? -0.5 : 0.5);
+      nudgeRef.current(step);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canNudge]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const lines = lyrics?.synced?.filter((l, i, all) => l.text || all[i - 1]?.text) ?? null;
   if (!lines || !lines.length) return null;
   const mismatch = strict && Math.abs(extra) > 8;
@@ -142,29 +176,50 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
     );
   }
   const offset = manual ?? auto;
-  const nudge = (step: number) => manual !== undefined && setMvSync({ ...mvSync, [id]: nudgeOffset(manual, step) });
+  const nudge = (step: number) => setMvSync({ ...mvSync, [id]: nudgeOffset(offset, step) });
   nudgeRef.current = nudge;
-  const resync = manual !== undefined && (
+  const otherVersion = async () => {
+    if (!track || !lyrics || busy) return;
+    setBusy(true);
+    const swapped = await switchLyricsVersion(track, lyrics).catch(() => false);
+    setBusy(false);
+    if (!swapped) {
+      setNoOther(id);
+      return;
+    }
+    // The new version has its own timing: drop the shift set for the old one.
+    const rest = { ...mvSync };
+    delete rest[id];
+    setMvSync(rest);
+  };
+  const shown = `${offset > 0 ? '+' : offset < 0 ? '−' : ''}${Math.abs(offset).toFixed(1)}s`;
+  const resync = (
     <div className="ll-sync-tools">
       <button type="button" className="ll-resync" onClick={() => nudge(-0.5)} title={`${x.subsEarlier} ( [ )`}>
         −0.5s
       </button>
       <span className="ll-sync-value" title={x.subsShift}>
-        {manual !== undefined && `${manual > 0 ? '+' : manual < 0 ? '−' : ''}${Math.abs(manual).toFixed(1)}s`}
+        {shown}
       </span>
-      <button
-        type="button"
-        className="ll-resync"
-        onClick={() => {
-          const rest = { ...mvSync };
-          delete rest[id];
-          setMvSync(rest);
-        }}
-      >
-        {x.subsResync}
-      </button>
       <button type="button" className="ll-resync" onClick={() => nudge(0.5)} title={`${x.subsLater} ( ] )`}>
         +0.5s
+      </button>
+      {manual !== undefined && (
+        <button
+          type="button"
+          className="ll-resync"
+          title={strict && mismatch ? undefined : x.subsAutoNote}
+          onClick={() => {
+            const rest = { ...mvSync };
+            delete rest[id];
+            setMvSync(rest);
+          }}
+        >
+          {strict && mismatch ? x.subsResync : x.subsAuto}
+        </button>
+      )}
+      <button type="button" className="ll-resync" onClick={otherVersion} disabled={busy || noOther === id} title={x.subsOtherNote}>
+        {noOther === id ? x.subsNoOther : x.subsOther}
       </button>
     </div>
   );

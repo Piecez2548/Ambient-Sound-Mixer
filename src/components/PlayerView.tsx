@@ -279,14 +279,19 @@ export function PlayerView({ player }: { player: Player }) {
 
   // Lyrics in time with the song: they're timed to the audio release, and a music video often runs
   // longer (an opening scene…). Outside the MV style, with subtitles on, play the song's audio
-  // version instead (found by its length); the MV style brings the music video back. Either way
-  // the song carries on from the same point.
+  // version instead (found by its length); the MV style brings the music video back.
+  // Which one is decided when the song starts, by the style then. Switching style mid-song never
+  // changes the video: where a music video's extra length lies can't be known, so swapping
+  // mid-song lands somewhere else in the song (or back at the start). The next song follows the
+  // new style.
   const lyrics = useLyrics(current);
   const videoLength = player.duration;
+  const startStyle = useRef({ id: '', wantMv: true });
+  if (current && startStyle.current.id !== current.id) startStyle.current = { id: current.id, wantMv: nowStyle === 'video' || !subs };
   useEffect(() => {
     const songLength = lyrics?.duration;
     if (!current?.videoId || !lyrics?.synced || !songLength) return;
-    const wantMv = nowStyle === 'video' || !subs;
+    const wantMv = startStyle.current.id === current.id ? startStyle.current.wantMv : nowStyle === 'video' || !subs;
     if (wantMv && current.mv) {
       // Back to the music video, at the same point of the song (its extra length taken as an intro).
       const intro = Math.max(0, current.mv.duration - songLength);
@@ -305,7 +310,7 @@ export function PlayerView({ player }: { player: Player }) {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.id, current?.videoId, lyrics, nowStyle, subs, videoLength]);
+  }, [current?.id, current?.videoId, lyrics, videoLength]);
 
   // Layout changes that move the video's place without an animation: tell the video layer.
   useLayoutEffect(() => followSlots(500), [panel, menu, view.kind, nowStyle, mvFull, np, mini, index]);

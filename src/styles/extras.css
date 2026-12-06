@@ -34,7 +34,8 @@
 .live-lyrics:hover .ll-resync,
 .live-lyrics .ll-resync:focus-visible { opacity: 1; }
 @media (hover: none) { .live-lyrics .ll-resync { opacity: 0.7; } }
-.live-lyrics .ll-sync-tools { display: flex; justify-content: center; gap: 6px; }
+/* The whole strip (not just the faint buttons) reveals the tools on hover. */
+.live-lyrics .ll-sync-tools { display: flex; justify-content: center; gap: 6px; pointer-events: auto; padding: 0 16px 6px; align-self: center; }
 .live-lyrics .ll-sync-tools .ll-resync { font-variant-numeric: tabular-nums; }
 .live-lyrics .ll-sync-value {
   align-self: center;
@@ -156,3 +157,4 @@ a.btn-outline { color: inherit; text-decoration: none; }
 .undo-btn { border: 0; background: none; color: var(--accent-2, #a78bfa); font: inherit; font-weight: 700; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
 .undo-btn:hover { background: rgba(255, 255, 255, 0.08); }
 .undo-bar .icon-btn { width: 28px; height: 28px; }
+.live-lyrics .ll-resync:disabled { cursor: default; }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Download, FolderPlus, GripVertical, HardDrive, MoreHorizontal, PanelLeftClose, Pencil, Pin, Play, Plus, Trash2, X } from 'lucide-react';
 import type { Lyrics } from '../../lib/lyrics';
-import { useLyricOffset, useLyrics } from './LiveLyrics';
+import { useLyricShift, useLyrics } from './LiveLyrics';
 import { lookupTrack, MusicError, parsePlaylistCsv, parseSongList, spotifyImport, youtubePlaylist } from '../../lib/music';
 import { registerSlot } from '../../lib/videoHost';
 import { addFolder, foldersSupported, useFolders } from '../../lib/folders';
@@ -512,7 +512,7 @@ export function NowPlayingOverlay({ player, library, onClose }: { player: Player
   // Same lyrics and timing shift as the subtitles (LiveLyrics), so the two always agree.
   const found = useLyrics(t);
   const lyrics: Lyrics | null | 'loading' = found === undefined ? 'loading' : found;
-  const shift = useLyricOffset(t);
+  const shift = useLyricShift(t);
   const time = usePlayerTime(player);
 
   // The synced line being sung, kept in view.
