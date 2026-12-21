@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "ambient-sound-mixer"
-version = "0.9.27"
+version = "0.9.28"
 dependencies = [
  "rusty-leveldb",
  "serde",
@@ -48,7 +48,6 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
- "windows",
 ]
 
 [[package]]

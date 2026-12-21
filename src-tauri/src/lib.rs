@@ -4,8 +4,6 @@
 mod desktop;
 #[cfg(desktop)]
 mod migrate;
-#[cfg(desktop)]
-mod volume;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

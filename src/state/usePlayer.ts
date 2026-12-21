@@ -28,12 +28,6 @@ export interface Track {
 
 export type Repeat = 'off' | 'all' | 'one';
 
-interface SystemVolumeApi {
-  getSystemVolume(): Promise<{ volume: number; muted: boolean } | null>;
-  setSystemVolume(volume: number): void;
-  onSystemVolume(cb: (v: { volume: number; muted: boolean }) => void): () => void;
-}
-
 const read = <T,>(key: string, fallback: T): T => {
   try {
     const raw = localStorage.getItem(key);
@@ -229,30 +223,9 @@ export function usePlayer() {
     setPlaying(true); // like Next: pressing it plays
   }, [queue.length, isVideo, clock]);
 
-  // ---------- Windows volume (desktop app) or the page's own volume (web) ----------
-  const sys = (window as any).ambient?.getSystemVolume ? ((window as any).ambient as SystemVolumeApi) : null;
-  const draggedAt = useRef(0);
-  useEffect(() => {
-    if (!sys) return;
-    const apply = (l: { volume: number; muted: boolean } | null) => {
-      // While the slider is being dragged, a slightly older reading must not pull it back.
-      if (l && Date.now() - draggedAt.current > 600) setVolumeState(l.muted ? 0 : Math.round(l.volume * 100));
-    };
-    void sys.getSystemVolume().then(apply);
-    return sys.onSystemVolume(apply);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const setVolume = useCallback(
-    (v: number) => {
-      setVolumeState(v);
-      if (sys) {
-        draggedAt.current = Date.now();
-        sys.setSystemVolume(v / 100);
-      }
-    },
-    [sys],
-  );
-  const level = sys ? 100 : volume; // in the app, Windows' volume does the work
+  // ---------- Volume: the player's own, separate from Windows' master volume ----------
+  const setVolume = useCallback((v: number) => setVolumeState(v), []);
+  const level = volume;
   const levelRef = useRef(level);
   levelRef.current = level;
   /** 0–1: how loud at time `t` of a `d`-second song with fading on (rises at the start, falls at the end). */

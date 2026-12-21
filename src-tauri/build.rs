@@ -11,8 +11,6 @@ const COMMANDS: &[&str] = &[
     "retry_update",
     "take_electron_storage",
     "finish_electron_migration",
-    "get_system_volume",
-    "set_system_volume",
     "set_mini",
     "pick_music_folder",
     "scan_music_folder",
