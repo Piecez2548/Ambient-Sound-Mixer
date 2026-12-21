@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties } from 'react';
+import { DUCK_MAX, DUCK_MIN } from '../state/useMixer';
 import {
   AlarmClock,
   AlertCircle,
@@ -212,6 +213,20 @@ export function MixerPanel({ mixer, onAddSound, onPickVideo, onNotify, routines,
         >
           <Volume1 size={13} /> {t('mixer.duck')}
         </button>
+        {mixer.duckOn && (
+          <label className="duck-level" title={t('mixer.duckLevelTitle')}>
+            <input
+              type="range"
+              min={DUCK_MIN}
+              max={DUCK_MAX}
+              step={5}
+              value={mixer.duckPercent}
+              onChange={(e) => mixer.setDuckPercent(Number(e.target.value))}
+              aria-label={t('mixer.duckLevelTitle')}
+            />
+            <span>{mixer.duckPercent}%</span>
+          </label>
+        )}
         <button className={`chip small ${routines.run ? 'active' : ''}`} onClick={() => onOpenRoutines('focus')}>
           <Brain size={13} /> {focusLabel ?? t('mixer.focus')}
         </button>

@@ -1,5 +1,5 @@
 // Translated subtitles: each lyric line gets a line in the app's language under it.
-// Uses Google Translate's free web endpoint (no key). Only the lyrics text is sent.
+// Uses Google Translate's free web endpoint (no key), and MyMemory when that fails. Only the lyrics text is sent.
 import { storage } from './storage';
 
 const ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
@@ -40,10 +40,51 @@ export function readReply(data: unknown): string | null {
   return parts.map((p: unknown) => (Array.isArray(p) && typeof p[0] === 'string' ? p[0] : '')).join('');
 }
 
-async function request(text: string, target: string): Promise<string | null> {
+/** The translated text out of MyMemory's reply, when it says it worked. */
+export function readMyMemory(data: unknown): string | null {
+  const d = data as any;
+  return d?.responseStatus === 200 && typeof d?.responseData?.translatedText === 'string' ? d.responseData.translatedText : null;
+}
+
+/** MyMemory takes about 500 characters at a time: whole lines are grouped to fit. */
+const MYMEMORY_CHARS = 450;
+
+async function myMemory(text: string, target: string): Promise<string | null> {
+  const out: string[] = [];
+  for (const group of chunkLines(text.split('\n'), MYMEMORY_CHARS)) {
+    const q = group.map((i) => text.split('\n')[i]).join('\n');
+    const res = await fetch(`https://api.mymemory.translated.net/get?${new URLSearchParams({ q: q.slice(0, 500), langpair: `autodetect|${target}` })}`);
+    const got = res.ok ? readMyMemory(await res.json()) : null;
+    if (got === null) return null;
+    out.push(got);
+  }
+  return out.join('\n');
+}
+
+/** Google answered with a block page (or didn't answer): skip it for the rest of the session. */
+let googleDown = false;
+
+async function google(text: string, target: string): Promise<string | null> {
   const res = await fetch(`${ENDPOINT}?${new URLSearchParams({ client: 'gtx', sl: 'auto', tl: target, dt: 't', q: text })}`);
-  if (!res.ok) return null;
-  return readReply(await res.json());
+  return res.ok ? readReply(await res.json()) : null;
+}
+
+/** Google first; when it fails, MyMemory (a free translation memory with a daily limit). */
+async function request(text: string, target: string): Promise<string | null> {
+  if (!googleDown) {
+    try {
+      const got = await google(text, target);
+      if (got !== null) return got;
+    } catch {
+      /* blocked, offline or not JSON */
+    }
+    googleDown = true;
+  }
+  try {
+    return await myMemory(text, target);
+  } catch {
+    return null;
+  }
 }
 
 /** Translates a group of lines in one request when the lines come back one to one, else line by line. */

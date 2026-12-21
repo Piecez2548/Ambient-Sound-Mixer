@@ -13,8 +13,10 @@ export interface ChannelState {
 }
 
 const FADE_MS = 30_000;
-/** How much of its volume a sound keeps while the music plays (ducking), and the change per 100 ms. */
-export const DUCK_LEVEL = 0.35;
+/** Ducking: how much of its volume a sound keeps while the music plays (percent), and the change per 100 ms. */
+export const DUCK_DEFAULT = 35;
+export const DUCK_MIN = 5;
+export const DUCK_MAX = 80;
 const DUCK_STEP = 0.04;
 export const MIN_LIMIT = 20;
 
@@ -53,6 +55,8 @@ export function useMixer() {
   const [natural, setNatural] = usePersistentState('asm:natural', false);
   // Ducking: the sounds sit lower while the music player plays, and come back when it stops.
   const [duckOn, setDuckOn] = usePersistentState('asm:duck', false);
+  const [duckRaw, setDuckPercent] = usePersistentState('asm:duckLevel', DUCK_DEFAULT);
+  const duckPercent = Math.min(DUCK_MAX, Math.max(DUCK_MIN, Number(duckRaw) || DUCK_DEFAULT));
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [duckLevel, setDuckLevel] = useState(1);
   // Loudest the app may ever get (% of full YouTube volume). Kept per device and
@@ -140,7 +144,7 @@ export function useMixer() {
     return () => window.clearInterval(t);
   }, [timerEnd, fadeIn, drifting]);
 
-  const duckTarget = duckOn && musicPlaying ? DUCK_LEVEL : 1;
+  const duckTarget = duckOn && musicPlaying ? duckPercent / 100 : 1;
   useEffect(() => {
     if (duckLevel === duckTarget) return;
     // About a second and a half from one level to the other, so the change isn't a jolt.
@@ -344,6 +348,8 @@ export function useMixer() {
     setNatural,
     duckOn,
     setDuckOn,
+    duckPercent,
+    setDuckPercent,
     setMusicPlaying,
     limit,
     setLimit,

@@ -119,3 +119,15 @@ test('Translate puts a translated line under the line being sung, and remembers 
   await page.getByRole('button', { name: 'Translate' }).click();
   await expect(page.locator('.ll-tr')).toHaveCount(0);
 });
+
+test('Translate falls back to MyMemory when Google blocks the request', async ({ page }) => {
+  await page.route(/translate\.googleapis\.com/, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<html><title>Sorry...</title></html>' }));
+  await page.route(/api\.mymemory\.translated\.net/, (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q') ?? '';
+    r.fulfill({ json: { responseStatus: 200, responseData: { translatedText: q.split('\n').map((l) => `MM ${l}`).join('\n') } } });
+  });
+  await start(page, { mvSync: { [SONG.videoId]: -2 } });
+  await expect(page.locator('.live-lyrics .ll-cur')).toHaveText('Alpha line 1', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Translate' }).click();
+  await expect(page.locator('.ll-tr')).toHaveText('MM Alpha line 1');
+});

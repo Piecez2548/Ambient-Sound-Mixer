@@ -162,3 +162,8 @@ a.btn-outline { color: inherit; text-decoration: none; }
 /* Translated subtitle: a smaller line under the one being sung. */
 .live-lyrics .ll-tr { margin: 2px 0 0; font-size: 0.62em; line-height: 1.3; opacity: 0.8; text-align: center; }
 .live-lyrics .ll-resync.on { background: rgba(255, 255, 255, 0.22); }
+
+/* Ducking level, next to its chip. */
+.duck-level { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; opacity: 0.85; }
+.duck-level input { width: 70px; }
+.duck-level span { min-width: 30px; font-variant-numeric: tabular-nums; }
