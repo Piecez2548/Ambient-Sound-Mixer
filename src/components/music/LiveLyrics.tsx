@@ -5,6 +5,8 @@ import { plainTitle } from '../../lib/music';
 import { usePersistentState } from '../../lib/storage';
 import { nudgeOffset, tapOffset } from '../../lib/timing';
 import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
+import { useI18n } from '../../i18n';
+import { translateLines } from '../../lib/translate';
 import { useText } from './common';
 
 // Spotify-style notes and featured artists make the lyrics search miss.
@@ -50,6 +52,23 @@ export function useLyrics(track: Track | null) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, track?.query, rev]);
   return lyrics;
+}
+
+/** Each line translated into `target` while `on` (null until it arrives, or when it can't be done). */
+function useTranslation(lines: { text: string }[] | null, on: boolean, target: string) {
+  const [done, setDone] = useState<{ key: string; out: string[] } | null>(null);
+  const texts = lines ? lines.map((l) => l.text) : null;
+  const key = texts ? `${target}|${texts.length}|${texts.slice(0, 3).join('|')}|${texts[texts.length - 1]}` : '';
+  useEffect(() => {
+    if (!on || !texts || !texts.length) return;
+    let live = true;
+    translateLines(texts, target).then((out) => live && out && setDone({ key, out }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, key, target]);
+  return on && done?.key === key ? done.out : null;
 }
 
 /**
@@ -160,6 +179,9 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const lines = lyrics?.synced?.filter((l, i, all) => l.text || all[i - 1]?.text) ?? null;
+  const { lang } = useI18n();
+  const [trOn, setTrOn] = usePersistentState('asm:player:subsTr', false);
+  const translated = useTranslation(lines, trOn, lang);
   if (!lines || !lines.length) return null;
   const mismatch = strict && Math.abs(extra) > 8;
   if (mismatch && manual === undefined) {
@@ -222,6 +244,15 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
           {strict && mismatch ? x.subsResync : x.subsAuto}
         </button>
       )}
+      <button
+        type="button"
+        className={`ll-resync ${trOn ? 'on' : ''}`}
+        aria-pressed={trOn}
+        onClick={() => setTrOn((v) => !v)}
+        title={x.subsTranslateNote}
+      >
+        {trOn && !translated ? x.subsTranslating : x.subsTranslate}
+      </button>
       <button type="button" className="ll-resync" onClick={otherVersion} disabled={busy || noOther === id} title={x.subsOtherNote}>
         {noOther === id ? x.subsNoOther : x.subsOther}
       </button>
@@ -240,6 +271,7 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
   const prev = lines[i - 1]?.text;
   const cur = lines[i]?.text;
   const next = lines[i + 1]?.text;
+  const trCur = translated?.[i];
   // How far into the line the song is (0–1): the karaoke-style fill sweeps across it. The fill
   // runs on real time (no lead), so it follows the voice.
   const start = lines[i]?.at ?? 0;
@@ -253,6 +285,11 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
       <p className="ll-cur" key={i} style={{ ['--p' as string]: p }} data-text={cur || ''}>
         {cur || (i < 0 ? '♪' : ' ')}
       </p>
+      {trCur && trCur.toLowerCase() !== cur?.toLowerCase() && (
+        <p className="ll-tr" key={`t${i}`}>
+          {trCur}
+        </p>
+      )}
       <p className="ll-next" key={`n${i}`}>
         {next || ' '}
       </p>

@@ -13,6 +13,9 @@ export interface ChannelState {
 }
 
 const FADE_MS = 30_000;
+/** How much of its volume a sound keeps while the music plays (ducking), and the change per 100 ms. */
+export const DUCK_LEVEL = 0.35;
+const DUCK_STEP = 0.04;
 export const MIN_LIMIT = 20;
 
 // "Natural variation": each sound's volume drifts below its set level along two
@@ -48,6 +51,10 @@ export function useMixer() {
   const [customTemplates, setCustomTemplates] = usePersistentState<Template[]>('asm:customTemplates', []);
   const [templateId, setTemplateId] = usePersistentState<string | null>('asm:template', null);
   const [natural, setNatural] = usePersistentState('asm:natural', false);
+  // Ducking: the sounds sit lower while the music player plays, and come back when it stops.
+  const [duckOn, setDuckOn] = usePersistentState('asm:duck', false);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [duckLevel, setDuckLevel] = useState(1);
   // Loudest the app may ever get (% of full YouTube volume). Kept per device and
   // not synced: headphones and speakers need different ceilings.
   const [limitRaw, setLimit] = usePersistentState('asm:limit', 100);
@@ -133,6 +140,19 @@ export function useMixer() {
     return () => window.clearInterval(t);
   }, [timerEnd, fadeIn, drifting]);
 
+  const duckTarget = duckOn && musicPlaying ? DUCK_LEVEL : 1;
+  useEffect(() => {
+    if (duckLevel === duckTarget) return;
+    // About a second and a half from one level to the other, so the change isn't a jolt.
+    const id = window.setInterval(() => {
+      setDuckLevel((l) => {
+        const next = l < duckTarget ? Math.min(duckTarget, l + DUCK_STEP) : Math.max(duckTarget, l - DUCK_STEP);
+        return Math.abs(next - duckTarget) < 0.001 ? duckTarget : next;
+      });
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [duckLevel, duckTarget]);
+
   const fadeInFactor = fadeIn ? Math.min(1, Math.max(0, (now - fadeIn.start) / (fadeIn.end - fadeIn.start))) : 1;
   useEffect(() => {
     if (fadeIn && (now >= fadeIn.end || !playing)) setFadeIn(null);
@@ -168,9 +188,9 @@ export function useMixer() {
     (volume: number, soundId?: string) => {
       const drift = drifting && soundId ? driftFactor(soundId, now) : 1;
       // sound × master × limit: with the limit at 60, full sliders mean 60% of YouTube's maximum.
-      return Math.round((volume * master * fade * fadeInFactor * drift * limit) / 10_000);
+      return Math.round((volume * master * fade * fadeInFactor * duckLevel * drift * limit) / 10_000);
     },
-    [master, fade, fadeInFactor, drifting, now, limit],
+    [master, fade, fadeInFactor, duckLevel, drifting, now, limit],
   );
 
   const addSound = useCallback((id: string, volume = 50) => {
@@ -322,6 +342,9 @@ export function useMixer() {
     fadingIn: fadeIn !== null,
     natural,
     setNatural,
+    duckOn,
+    setDuckOn,
+    setMusicPlaying,
     limit,
     setLimit,
     /** Current natural-variation level for a sound (0–1), for the UI. */

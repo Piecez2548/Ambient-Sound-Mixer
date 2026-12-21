@@ -114,6 +114,10 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  // Ducking: tell the mixer when the music player is playing.
+  const { setMusicPlaying } = mixer;
+  useEffect(() => setMusicPlaying(player.playing), [player.playing, setMusicPlaying]);
+
   // Space toggles play/pause (outside text fields).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

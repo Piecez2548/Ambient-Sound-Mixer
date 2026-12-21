@@ -97,3 +97,25 @@ test("on a song with no timed lyrics, the keys leave the previous song's timing 
   await page.keyboard.press('}');
   expect(await stored(page)).toEqual({});
 });
+
+test('Translate puts a translated line under the line being sung, and remembers the choice', async ({ page }) => {
+  // The translation service answers every line with "TH <line>"; the request is for the app's language.
+  const asked: string[] = [];
+  await page.route(/translate\.googleapis\.com/, (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q') ?? '';
+    asked.push(q);
+    r.fulfill({ json: [q.split('\n').map((l) => [`TH ${l}\n`, l]), null, 'en'] });
+  });
+  // A shift of −2 s puts the song's clock (stuck at 0, YouTube is offline) on "line 1".
+  await start(page, { mvSync: { [SONG.videoId]: -2 } });
+  await expect(page.locator('.live-lyrics .ll-cur')).toHaveText('Alpha line 1', { timeout: 15_000 });
+  await expect(page.locator('.ll-tr')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Translate' }).click();
+  await expect(page.locator('.ll-tr')).toHaveText('TH Alpha line 1');
+  expect(asked.join('\n')).toContain('Alpha line 5');
+  expect(await page.evaluate(() => localStorage.getItem('asm:player:subsTr'))).toBe('true');
+
+  await page.getByRole('button', { name: 'Translate' }).click();
+  await expect(page.locator('.ll-tr')).toHaveCount(0);
+});

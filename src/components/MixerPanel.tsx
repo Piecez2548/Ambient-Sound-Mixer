@@ -204,6 +204,14 @@ export function MixerPanel({ mixer, onAddSound, onPickVideo, onNotify, routines,
         >
           <Sparkles size={13} /> {t('mixer.natural')}
         </button>
+        <button
+          className={`chip small ${mixer.duckOn ? 'active' : ''}`}
+          onClick={() => mixer.setDuckOn((d) => !d)}
+          title={t('mixer.duckTitle')}
+          aria-pressed={mixer.duckOn}
+        >
+          <Volume1 size={13} /> {t('mixer.duck')}
+        </button>
         <button className={`chip small ${routines.run ? 'active' : ''}`} onClick={() => onOpenRoutines('focus')}>
           <Brain size={13} /> {focusLabel ?? t('mixer.focus')}
         </button>

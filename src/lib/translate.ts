@@ -1,0 +1,89 @@
+// Translated subtitles: each lyric line gets a line in the app's language under it.
+// Uses Google Translate's free web endpoint (no key). Only the lyrics text is sent.
+import { storage } from './storage';
+
+const ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
+/** Keep each request's address short. */
+const CHUNK_CHARS = 1200;
+const KEEP = 30;
+const INDEX = 'asm:tr:index';
+
+/** One short hash of the text, so a song's translation can be found again. */
+export function hashLines(lines: string[], target: string) {
+  let h = 5381;
+  for (const ch of `${target}\n${lines.join('\n')}`) h = ((h * 33) ^ ch.codePointAt(0)!) >>> 0;
+  return h.toString(36);
+}
+
+/** Groups of line numbers whose text fits one request. */
+export function chunkLines(lines: string[], max = CHUNK_CHARS): number[][] {
+  const groups: number[][] = [];
+  let cur: number[] = [];
+  let size = 0;
+  lines.forEach((l, i) => {
+    if (cur.length && size + l.length + 1 > max) {
+      groups.push(cur);
+      cur = [];
+      size = 0;
+    }
+    cur.push(i);
+    size += l.length + 1;
+  });
+  if (cur.length) groups.push(cur);
+  return groups;
+}
+
+/** The translated text out of the endpoint's reply (its pieces joined back together). */
+export function readReply(data: unknown): string | null {
+  const parts = (data as any)?.[0];
+  if (!Array.isArray(parts)) return null;
+  return parts.map((p: unknown) => (Array.isArray(p) && typeof p[0] === 'string' ? p[0] : '')).join('');
+}
+
+async function request(text: string, target: string): Promise<string | null> {
+  const res = await fetch(`${ENDPOINT}?${new URLSearchParams({ client: 'gtx', sl: 'auto', tl: target, dt: 't', q: text })}`);
+  if (!res.ok) return null;
+  return readReply(await res.json());
+}
+
+/** Translates a group of lines in one request when the lines come back one to one, else line by line. */
+async function translateGroup(lines: string[], target: string): Promise<string[] | null> {
+  const joined = await request(lines.join('\n'), target);
+  if (joined === null) return null;
+  const back = joined.split('\n');
+  if (back.length === lines.length) return back.map((s) => s.trim());
+  const out: string[] = [];
+  for (const line of lines) {
+    const one = await request(line, target);
+    if (one === null) return null;
+    out.push(one.replace(/\n/g, ' ').trim());
+  }
+  return out;
+}
+
+/**
+ * Translations for each line (same order), '' for blank lines. Null when it can't be done
+ * (offline, blocked). Remembers the last few songs so they aren't translated twice.
+ */
+export async function translateLines(lines: string[], target: string): Promise<string[] | null> {
+  const key = `asm:tr:${hashLines(lines, target)}`;
+  const known = storage.get<string[]>(key);
+  if (known && known.length === lines.length) return known;
+  const todo = lines.map((text, i) => ({ text: text.trim(), i })).filter((l) => l.text);
+  const result = lines.map(() => '');
+  try {
+    for (const group of chunkLines(todo.map((l) => l.text))) {
+      const got = await translateGroup(group.map((g) => todo[g].text), target);
+      if (!got) return null;
+      group.forEach((g, k) => (result[todo[g].i] = got[k]));
+    }
+  } catch {
+    return null;
+  }
+  storage.set(key, result);
+  const index = (storage.get<string[]>(INDEX) ?? []).filter((k) => k !== key);
+  index.push(key);
+  for (const old of index.splice(0, Math.max(0, index.length - KEEP))) storage.remove(old);
+  storage.set(INDEX, index);
+  return result;
+}

@@ -55,7 +55,7 @@ test('adds only the new songs to a playlist you choose, and Undo takes them out'
   await other.getByRole('button', { name: 'Add 1 songs' }).click();
   await songs(page, 3);
   await expect(page.getByRole('status').filter({ hasText: 'Added 1 songs to “Mine”' })).toBeVisible();
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await songs(page, 2);
 });
 
@@ -67,7 +67,7 @@ test('delete asks in the app, and Undo brings the playlist back', async ({ page 
   await expect(ask.getByText('“To delete” and its 1 songs will be removed from Your Library.')).toBeVisible();
   await ask.getByRole('button', { name: 'Delete playlist' }).click();
   await expect(page.getByText('Playlist · 1 songs')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText('Playlist · 1 songs')).toHaveCount(1);
 });
 
@@ -79,6 +79,6 @@ test('removes a song listed twice, and Undo puts it back', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove duplicate songs (1)' }).click();
   await songs(page, 2);
   await expect(page.getByRole('button', { name: /Remove duplicate songs/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await songs(page, 3);
 });

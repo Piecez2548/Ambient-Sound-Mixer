@@ -7,7 +7,7 @@ import { indexAfterMove, moveItem, nextIndex } from './queue';
 import { usePersistentState } from '../lib/storage';
 // A video's last second is faded to silence and skipped (VIDEO_EARLY_END in timing.ts): the next
 // song starts loading then instead of after YouTube reports the end.
-import { crossfadeLevels, crossfadeStep, earlyEnd, shouldMoveOn } from '../lib/timing';
+import { crossfadeLevels, crossfadeStep, earlyEnd, shouldMoveOn, SLEEP_FADE_MS, sleepFade } from '../lib/timing';
 
 export interface Track {
   id: string;
@@ -122,6 +122,17 @@ export function usePlayer() {
     }, Math.max(0, sleep.until - Date.now()));
     return () => window.clearTimeout(id);
   }, [sleep]);
+  // The last half minute of a timed sleep fades the music out instead of cutting it off.
+  const [sleepClock, setSleepClock] = useState(() => Date.now());
+  useEffect(() => {
+    if (!sleep || sleep === 'end') return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      if (sleep.until - now < SLEEP_FADE_MS) setSleepClock(now);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [sleep]);
+  const sleepFactor = sleep && sleep !== 'end' ? sleepFade(sleep.until, sleepClock) : 1;
   const [resolving, setResolving] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
 
@@ -225,7 +236,7 @@ export function usePlayer() {
 
   // ---------- Volume: the player's own, separate from Windows' master volume ----------
   const setVolume = useCallback((v: number) => setVolumeState(v), []);
-  const level = volume;
+  const level = Math.round(volume * sleepFactor);
   const levelRef = useRef(level);
   levelRef.current = level;
   /** 0–1: how loud at time `t` of a `d`-second song with fading on (rises at the start, falls at the end). */

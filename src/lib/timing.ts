@@ -47,3 +47,8 @@ export function crossfadeLevels(p: number): [number, number] {
   const x = Math.max(0, Math.min(1, p));
   return [Math.cos((x * Math.PI) / 2), Math.sin((x * Math.PI) / 2)];
 }
+
+/** A timed sleep fades the music out over its last 30 seconds. */
+export const SLEEP_FADE_MS = 30_000;
+/** Volume factor (0-1) of a timed sleep ending at `until`: 1 until the last 30 s, then down to 0. */
+export const sleepFade = (until: number, now: number) => Math.min(1, Math.max(0, (until - now) / SLEEP_FADE_MS));

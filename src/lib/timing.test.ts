@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { earlyEnd, nudgeOffset, shouldMoveOn, tapOffset, VIDEO_EARLY_END } from './timing';
+import { earlyEnd, nudgeOffset, shouldMoveOn, sleepFade, tapOffset, VIDEO_EARLY_END } from './timing';
 
 describe('tapOffset', () => {
   it('takes away the line start and the tap lag', () => {
@@ -30,5 +30,16 @@ describe('early move-on', () => {
     expect(shouldMoveOn(199.5, 200, 1, false)).toBe(false);
     expect(shouldMoveOn(199.5, 200, 0, true)).toBe(false);
     expect(shouldMoveOn(0, 0.5, 1, true)).toBe(false);
+  });
+});
+
+describe('sleep timer fade', () => {
+  it('stays at full volume until the last 30 seconds, then falls to silence', () => {
+    const until = 1_000_000;
+    expect(sleepFade(until, until - 10 * 60_000)).toBe(1);
+    expect(sleepFade(until, until - 30_000)).toBe(1);
+    expect(sleepFade(until, until - 15_000)).toBeCloseTo(0.5);
+    expect(sleepFade(until, until)).toBe(0);
+    expect(sleepFade(until, until + 5_000)).toBe(0);
   });
 });
