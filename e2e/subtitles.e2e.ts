@@ -14,11 +14,11 @@ const VERSIONS = [
 
 const NO_LYRICS = { ...SONG, id: 'yt:subtestBBBB', videoId: 'subtestBBBB', title: 'No Lyrics Song' };
 
-async function start(page: Page, opts: { queue?: (typeof SONG)[]; mvSync?: Record<string, number> } = {}) {
-  const { queue = [SONG], mvSync = {} } = opts;
+async function start(page: Page, opts: { queue?: (typeof SONG)[]; mvSync?: Record<string, number>; versions?: typeof VERSIONS } = {}) {
+  const { queue = [SONG], mvSync = {}, versions = VERSIONS } = opts;
   await page.route(/youtube\.com|ytimg\.com|googlevideo\.com/, (r) => r.abort());
   // Only "Test Song" has lyrics.
-  await page.route(/lrclib\.net\/api\/search/, (r) => r.fulfill({ json: r.request().url().includes('Test+Song') ? VERSIONS : [] }));
+  await page.route(/lrclib\.net\/api\/search/, (r) => r.fulfill({ json: r.request().url().includes('Test+Song') ? versions : [] }));
   await page.addInitScript(
     ([songs, sync]) => {
       if (sessionStorage.getItem('seeded')) return;
@@ -130,4 +130,24 @@ test('Translate falls back to MyMemory when Google blocks the request', async ({
   await expect(page.locator('.live-lyrics .ll-cur')).toHaveText('Alpha line 1', { timeout: 15_000 });
   await page.getByRole('button', { name: 'Translate' }).click();
   await expect(page.locator('.ll-tr')).toHaveText('MM Alpha line 1');
+});
+
+test('Translate only asks for the part of the song being sung, and the next part later', async ({ page }) => {
+  const asked: string[] = [];
+  await page.route(/translate\.googleapis\.com/, (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q') ?? '';
+    asked.push(q);
+    r.fulfill({ json: [q.split('\n').map((l) => [`TH ${l}\n`, l]), null, 'en'] });
+  });
+  // 30 lines, four seconds apart; the song's clock is stuck at 2 s, so line 0 is being sung.
+  const long = Array.from({ length: 30 }, (_, k) => `[${String(Math.floor((1 + 4 * k) / 60)).padStart(2, '0')}:${String((1 + 4 * k) % 60).padStart(2, '0')}.00] Gamma ${k}`).join('\n');
+  const versions = [{ trackName: 'Test Song', artistName: 'Test Artist', duration: 201, instrumental: false, plainLyrics: 'g', syncedLyrics: long }];
+  await start(page, { versions, mvSync: { [SONG.videoId]: -2 } });
+  await expect(page.locator('.live-lyrics .ll-cur')).toHaveText('Gamma 0', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Translate' }).click();
+  await expect(page.locator('.ll-tr')).toHaveText('TH Gamma 0');
+  const all = asked.join('\n');
+  expect(all).toContain('Gamma 11');
+  expect(all).not.toContain('Gamma 12');
+  expect(all).not.toContain('Gamma 29');
 });

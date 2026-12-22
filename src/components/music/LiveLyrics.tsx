@@ -54,21 +54,52 @@ export function useLyrics(track: Track | null) {
   return lyrics;
 }
 
-/** Each line translated into `target` while `on` (null until it arrives, or when it can't be done). */
-function useTranslation(lines: { text: string }[] | null, on: boolean, target: string) {
-  const [done, setDone] = useState<{ key: string; out: string[] } | null>(null);
+/** Lines are translated a block at a time, from the one being sung on: nothing is spent on a part nobody hears. */
+const BLOCK = 12;
+
+/** Index of the line being sung at song time `t` (-1 before the first line). */
+function lineAt(lines: { at: number }[], t: number) {
+  let i = -1;
+  for (let k = 0; k < lines.length; k++) {
+    if (lines[k].at <= t) i = k;
+    else break;
+  }
+  return i;
+}
+
+/**
+ * Each line translated into `target` while `on`: a function from a line number to its translation
+ * (undefined until it arrives, or when it can't be done). `at` is the line being sung.
+ */
+function useTranslation(lines: { text: string }[] | null, on: boolean, target: string, at: number) {
+  const [done, setDone] = useState<{ key: string; blocks: Record<number, string[]> }>({ key: '', blocks: {} });
+  const asked = useRef(new Set<string>());
   const texts = lines ? lines.map((l) => l.text) : null;
   const key = texts ? `${target}|${texts.length}|${texts.slice(0, 3).join('|')}|${texts[texts.length - 1]}` : '';
+  // This block, and the next one once this one is half sung.
+  const block = Math.max(0, Math.floor(at / BLOCK));
+  const wanted = at % BLOCK >= BLOCK / 2 || at < 0 ? [block, block + 1] : [block];
+  const wantedKey = wanted.join(',');
   useEffect(() => {
     if (!on || !texts || !texts.length) return;
     let live = true;
-    translateLines(texts, target).then((out) => live && out && setDone({ key, out }));
+    for (const n of wantedKey.split(',').map(Number)) {
+      const part = texts.slice(n * BLOCK, (n + 1) * BLOCK);
+      const id = `${key}#${n}`;
+      if (!part.length || asked.current.has(id)) continue;
+      asked.current.add(id);
+      translateLines(part, target).then((out) => {
+        if (!out) asked.current.delete(id); // try again the next time this part is wanted
+        else if (live) setDone((d) => ({ key, blocks: { ...(d.key === key ? d.blocks : {}), [n]: out } }));
+      });
+    }
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, key, target]);
-  return on && done?.key === key ? done.out : null;
+  }, [on, key, target, wantedKey]);
+  if (!on || done.key !== key) return () => undefined as string | undefined;
+  return (i: number) => done.blocks[Math.floor(i / BLOCK)]?.[i % BLOCK];
 }
 
 /**
@@ -181,7 +212,7 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
   const lines = lyrics?.synced?.filter((l, i, all) => l.text || all[i - 1]?.text) ?? null;
   const { lang } = useI18n();
   const [trOn, setTrOn] = usePersistentState('asm:player:subsTr', false);
-  const translated = useTranslation(lines, trOn, lang);
+  const translate = useTranslation(lines, trOn, lang, lines ? lineAt(lines, time - (manual ?? auto) + LEAD) : -1);
   if (!lines || !lines.length) return null;
   const mismatch = strict && Math.abs(extra) > 8;
   if (mismatch && manual === undefined) {
@@ -251,7 +282,7 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
         onClick={() => setTrOn((v) => !v)}
         title={x.subsTranslateNote}
       >
-        {trOn && !translated ? x.subsTranslating : x.subsTranslate}
+        {trOn && !translate(Math.max(0, lineAt(lines, time - offset + LEAD))) ? x.subsTranslating : x.subsTranslate}
       </button>
       <button type="button" className="ll-resync" onClick={otherVersion} disabled={busy || noOther === id} title={x.subsOtherNote}>
         {noOther === id ? x.subsNoOther : x.subsOther}
@@ -263,15 +294,11 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
   // moment to read it, and YouTube's reported time trails what you hear by a little.
   const songTime = time - offset;
   const t = songTime + LEAD;
-  let i = -1;
-  for (let k = 0; k < lines.length; k++) {
-    if (lines[k].at <= t) i = k;
-    else break;
-  }
+  const i = lineAt(lines, t);
   const prev = lines[i - 1]?.text;
   const cur = lines[i]?.text;
   const next = lines[i + 1]?.text;
-  const trCur = translated?.[i];
+  const trCur = i >= 0 ? translate(i) : undefined;
   // How far into the line the song is (0–1): the karaoke-style fill sweeps across it. The fill
   // runs on real time (no lead), so it follows the voice.
   const start = lines[i]?.at ?? 0;
