@@ -1,12 +1,12 @@
 // Lyrics that follow the song, line by line (like subtitles), for the Now Playing view.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { findLyrics, nextLyricsVersion, type Lyrics } from '../../lib/lyrics';
 import { plainTitle } from '../../lib/music';
 import { usePersistentState } from '../../lib/storage';
 import { nudgeOffset, tapOffset } from '../../lib/timing';
 import { usePlayerTime, type Player, type Track } from '../../state/usePlayer';
 import { useI18n } from '../../i18n';
-import { translateLines } from '../../lib/translate';
+import { hashLines, translateLines } from '../../lib/translate';
 import { useText } from './common';
 
 // Spotify-style notes and featured artists make the lyrics search miss.
@@ -74,15 +74,16 @@ function lineAt(lines: { at: number }[], t: number) {
 function useTranslation(lines: { text: string }[] | null, on: boolean, target: string, at: number) {
   const [done, setDone] = useState<{ key: string; blocks: Record<number, string[]> }>({ key: '', blocks: {} });
   const asked = useRef(new Set<string>());
-  const texts = lines ? lines.map((l) => l.text) : null;
-  const key = texts ? `${target}|${texts.length}|${texts.slice(0, 3).join('|')}|${texts[texts.length - 1]}` : '';
+  const texts = useMemo(() => (lines ? lines.map((l) => l.text) : null), [lines]);
+  const key = useMemo(() => (texts ? hashLines(texts, target) : ''), [texts, target]);
+  const keyRef = useRef(key);
+  keyRef.current = key;
   // This block, and the next one once this one is half sung.
   const block = Math.max(0, Math.floor(at / BLOCK));
   const wanted = at % BLOCK >= BLOCK / 2 || at < 0 ? [block, block + 1] : [block];
   const wantedKey = wanted.join(',');
   useEffect(() => {
     if (!on || !texts || !texts.length) return;
-    let live = true;
     for (const n of wantedKey.split(',').map(Number)) {
       const part = texts.slice(n * BLOCK, (n + 1) * BLOCK);
       const id = `${key}#${n}`;
@@ -90,12 +91,11 @@ function useTranslation(lines: { text: string }[] | null, on: boolean, target: s
       asked.current.add(id);
       translateLines(part, target).then((out) => {
         if (!out) asked.current.delete(id); // try again the next time this part is wanted
-        else if (live) setDone((d) => ({ key, blocks: { ...(d.key === key ? d.blocks : {}), [n]: out } }));
+        else if (keyRef.current !== key) asked.current.delete(id); // the song changed meanwhile
+        else setDone((d) => ({ key, blocks: { ...(d.key === key ? d.blocks : {}), [n]: out } }));
       });
     }
-    return () => {
-      live = false;
-    };
+    // No cleanup: a block that is still on its way when the song moves on is wanted all the same.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, key, target, wantedKey]);
   if (!on || done.key !== key) return () => undefined as string | undefined;
@@ -209,7 +209,7 @@ export function LiveLyrics({ player, className = '', strict = false }: { player:
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const lines = lyrics?.synced?.filter((l, i, all) => l.text || all[i - 1]?.text) ?? null;
+  const lines = useMemo(() => lyrics?.synced?.filter((l, i, all) => l.text || all[i - 1]?.text) ?? null, [lyrics]);
   const { lang } = useI18n();
   const [trOn, setTrOn] = usePersistentState('asm:player:subsTr', false);
   const translate = useTranslation(lines, trOn, lang, lines ? lineAt(lines, time - (manual ?? auto) + LEAD) : -1);

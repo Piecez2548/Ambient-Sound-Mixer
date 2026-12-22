@@ -43,7 +43,7 @@ export function readReply(data: unknown): string | null {
 /** The translated text out of MyMemory's reply, when it says it worked. */
 export function readMyMemory(data: unknown): string | null {
   const d = data as any;
-  return d?.responseStatus === 200 && typeof d?.responseData?.translatedText === 'string' ? d.responseData.translatedText : null;
+  return d?.responseStatus === 200 && d?.quotaFinished !== true && typeof d?.responseData?.translatedText === 'string' ? d.responseData.translatedText : null;
 }
 
 /** MyMemory takes about 500 characters at a time: whole lines are grouped to fit. */
@@ -61,8 +61,9 @@ async function myMemory(text: string, target: string): Promise<string | null> {
   return out.join('\n');
 }
 
-/** Google answered with a block page (or didn't answer): skip it for the rest of the session. */
-let googleDown = false;
+/** Google answered with a block page (or didn't answer): skip it for a while. */
+const GOOGLE_PAUSE_MS = 10 * 60_000;
+let googleDownAt = 0;
 
 async function google(text: string, target: string): Promise<string | null> {
   const res = await fetch(`${ENDPOINT}?${new URLSearchParams({ client: 'gtx', sl: 'auto', tl: target, dt: 't', q: text })}`);
@@ -71,14 +72,14 @@ async function google(text: string, target: string): Promise<string | null> {
 
 /** Google first; when it fails, MyMemory (a free translation memory with a daily limit). */
 async function request(text: string, target: string): Promise<string | null> {
-  if (!googleDown) {
+  if (Date.now() - googleDownAt > GOOGLE_PAUSE_MS) {
     try {
       const got = await google(text, target);
       if (got !== null) return got;
     } catch {
       /* blocked, offline or not JSON */
     }
-    googleDown = true;
+    googleDownAt = Date.now();
   }
   try {
     return await myMemory(text, target);

@@ -151,3 +151,25 @@ test('Translate only asks for the part of the song being sung, and the next part
   expect(all).not.toContain('Gamma 12');
   expect(all).not.toContain('Gamma 29');
 });
+
+test('a block still being translated is kept when the song moves on to the next block', async ({ page }) => {
+  let first = true;
+  await page.route(/translate\.googleapis\.com/, async (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q') ?? '';
+    if (first) {
+      first = false;
+      await new Promise((done) => setTimeout(done, 1500)); // the first answer is slow
+    }
+    await r.fulfill({ json: [q.split('\n').map((l) => [`TH ${l}\n`, l]), null, 'en'] });
+  });
+  const long = Array.from({ length: 30 }, (_, k) => `[${String(Math.floor((1 + 4 * k) / 60)).padStart(2, '0')}:${String((1 + 4 * k) % 60).padStart(2, '0')}.00] Gamma ${k}`).join('\n');
+  const versions = [{ trackName: 'Test Song', artistName: 'Test Artist', duration: 201, instrumental: false, plainLyrics: 'g', syncedLyrics: long }];
+  await start(page, { versions, mvSync: { [SONG.videoId]: -2 } });
+  await expect(page.locator('.live-lyrics .ll-cur')).toHaveText('Gamma 0', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Translate' }).click();
+  // While the first answer is on its way, move 30 s on: past the middle of the first block, so the next block is asked for too.
+  for (let n = 0; n < 6; n++) await page.keyboard.press('{');
+  await expect(page.locator('.live-lyrics .ll-cur')).toHaveText(/Gamma [6-9]/);
+  const sung = (await page.locator('.live-lyrics .ll-cur').textContent())!.trim();
+  await expect(page.locator('.ll-tr')).toHaveText(`TH ${sung}`, { timeout: 10_000 });
+});
