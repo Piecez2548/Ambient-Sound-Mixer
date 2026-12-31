@@ -2,6 +2,8 @@
 // Keeps the API key on the server and lets Vercel's CDN cache each query for a
 // week, so every visitor shares one cached result instead of spending quota.
 
+import { overLimit, tooMany } from './_limit.js';
+
 const PROD_ORIGIN = 'https://ambient-sound-mixer-lake.vercel.app';
 const ALLOWED_ORIGINS = new Set([PROD_ORIGIN, 'http://localhost:5173', 'http://127.0.0.1:47821', 'http://localhost:47821']);
 const DURATIONS = new Set(['any', 'short', 'medium', 'long']);
@@ -100,6 +102,9 @@ export async function GET(request: Request) {
   const ck = cacheKey(q, duration, max);
   const cached = await cacheGet(ck);
   if (cached) return json({ items: cached }, 200, { ...SUCCESS_CACHE, 'X-Search-Cache': 'redis' });
+
+  const wait = await overLimit(request, 'search');
+  if (wait) return tooMany(wait, CORS);
 
   const params = new URLSearchParams({
     part: 'snippet',

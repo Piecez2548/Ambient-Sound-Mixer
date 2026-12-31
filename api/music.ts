@@ -10,6 +10,8 @@
 // Every answer is kept in Upstash Redis (the store cloud sync uses), so a query anyone asked
 // before costs nothing, survives deploys, and still works after the day's YouTube quota is gone.
 
+import { overLimit, tooMany } from './_limit.js';
+
 const PROD_ORIGIN = 'https://ambient-sound-mixer-lake.vercel.app';
 const ALLOWED_ORIGINS = new Set([PROD_ORIGIN, 'http://localhost:5173', 'http://127.0.0.1:47821', 'http://localhost:47821']);
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS' };
@@ -316,6 +318,8 @@ export async function GET(request: Request) {
       const key = `asm:music:v1:check:${[...check].sort().join(',')}`;
       const hit = await cacheGet<string[]>(key);
       if (hit) return json({ broken: hit }, 200, { 'Cache-Control': 'public, s-maxage=86400' });
+      const wait = await overLimit(request, 'lookup');
+      if (wait) return tooMany(wait, CORS);
       const broken = await brokenVideos(check);
       await cachePut(key, broken, 86400);
       return json({ broken }, 200, { 'Cache-Control': 'public, s-maxage=86400' });
@@ -324,6 +328,8 @@ export async function GET(request: Request) {
       const key = `asm:music:v1:search:${q.toLowerCase()}`;
       const hit = await cacheGet<Song[]>(key);
       if (hit) return json({ items: hit }, 200, { 'Cache-Control': 'public, s-maxage=604800', 'X-Search-Cache': 'redis' });
+      const wait = await overLimit(request, 'search');
+      if (wait) return tooMany(wait, CORS);
       const items = await searchSongs(q);
       if (items.length) await cachePut(key, items, 30 * 86400);
       // An empty answer may be a passing hiccup: the CDN keeps it for minutes, not a week.
@@ -335,6 +341,8 @@ export async function GET(request: Request) {
       const key = `asm:music:v1:chart:${region}`;
       const hit = await cacheGet<Song[]>(key);
       if (hit) return json({ items: hit }, 200, { 'Cache-Control': 'public, s-maxage=3600' });
+      const wait = await overLimit(request, 'lookup');
+      if (wait) return tooMany(wait, CORS);
       const items = await chart(region);
       if (items.length) await cachePut(key, items, 6 * 3600);
       return json({ items }, 200, { 'Cache-Control': 'public, s-maxage=3600' });
@@ -344,6 +352,8 @@ export async function GET(request: Request) {
       const key = ref ? `asm:music:v1:spotify:${ref.kind}:${ref.id}` : '';
       const hit = key ? await cacheGet<SpotifyList>(key) : null;
       if (hit) return json(hit, 200);
+      const wait = await overLimit(request, 'lookup');
+      if (wait) return tooMany(wait, CORS);
       const list = await spotifyList(sp);
       await cachePut(key, list, 3600);
       return json(list, 200);
@@ -353,6 +363,8 @@ export async function GET(request: Request) {
       const key = id ? `asm:music:v1:ytlist:${id}` : '';
       const hit = key ? await cacheGet<YouTubeList>(key) : null;
       if (hit) return json(hit, 200);
+      const wait = await overLimit(request, 'lookup');
+      if (wait) return tooMany(wait, CORS);
       const list = await youtubeList(ytl);
       await cachePut(key, list, 3600);
       return json(list, 200);

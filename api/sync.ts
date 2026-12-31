@@ -9,6 +9,8 @@
 // rev / updatedAt / blob; writes are compare-and-set on rev so two devices
 // can't silently overwrite each other (the loser gets 409 + the current copy).
 
+import { overLimit, tooMany } from './_limit.js';
+
 const PROD_ORIGIN = 'https://ambient-sound-mixer-lake.vercel.app';
 const ALLOWED_ORIGINS = new Set([PROD_ORIGIN, 'http://localhost:5173', 'http://localhost:4173', 'http://127.0.0.1:47821', 'http://localhost:47821']);
 const ID_RE = /^[0-9a-f]{64}$/;
@@ -115,6 +117,11 @@ export async function PUT(request: Request) {
     return json({ error: 'Bad blob' }, 400);
   }
   try {
+    // A first copy takes new storage: limit those. Updating a copy is never limited.
+    if (baseRev === 0 && !(await redis(['EXISTS', key(id)]))) {
+      const wait = await overLimit(request, 'syncCreate');
+      if (wait) return tooMany(wait, CORS);
+    }
     const [ok, rev] = (await redis(['EVAL', CAS_SCRIPT, 1, key(id), String(baseRev), blob, Date.now(), TTL_SECONDS])) as [number, string];
     if (ok === 1) return json({ rev: Number(rev) });
     // Someone else wrote first: hand back the current copy to merge with.

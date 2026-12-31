@@ -112,6 +112,7 @@ const en = {
   'err.noVideo': 'No playable video found',
   'err.network': 'Can’t reach the search server — check your internet connection',
   'err.quota': 'YouTube search limit reached for today — try again tomorrow',
+  'err.rateLimited': 'Too many searches — wait a moment and try again',
 
   // Alarm & focus
   'rt.title': 'Alarm & Focus',
@@ -364,6 +365,7 @@ const th: Record<Key, string> = {
   'err.noVideo': 'ไม่พบวิดีโอที่เล่นได้',
   'err.network': 'เชื่อมต่อเซิร์ฟเวอร์ค้นหาไม่ได้ ตรวจสอบอินเทอร์เน็ต',
   'err.quota': 'วันนี้ค้นหา YouTube ครบโควตาแล้ว ลองใหม่พรุ่งนี้',
+  'err.rateLimited': 'ค้นหาถี่เกินไป รอสักครู่แล้วลองใหม่',
 
   'rt.title': 'นาฬิกาปลุกและโฟกัส',
   'rt.subtitle': 'ให้เสียงบรรยากาศเปลี่ยนไปตามวันของคุณ',
@@ -569,6 +571,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         quotaExceeded: 'err.quota',
         rateLimitExceeded: 'err.quota',
         dailyLimitExceeded: 'err.quota',
+        rateLimited: 'err.rateLimited',
       };
       return map[code] ? t(map[code]) : code;
     },
